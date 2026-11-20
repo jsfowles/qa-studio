@@ -1,0 +1,25 @@
+:where(.studio, :host) {
+  --qa-layout-motion: 200ms cubic-bezier(.23, 1, .32, 1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (interpolate-size: allow-keywords) and selector(details::details-content) {
+    :is(.studio-disclosure, .desk-round-group, .extra-tools, .archive-note)::details-content {
+      display: flow-root;
+      interpolate-size: allow-keywords;
+      overflow: clip;
+      block-size: 0;
+      /* Keep the closing contents painted in WebKit until the height settles. */
+      content-visibility: visible;
+      visibility: hidden;
+      interactivity: inert;
+      transition: block-size var(--qa-layout-motion), visibility var(--qa-layout-motion);
+    }
+
+    :is(.studio-disclosure, .desk-round-group, .extra-tools, .archive-note)[open]::details-content {
+      block-size: auto;
+      visibility: inherit;
+      interactivity: auto;
+    }
+  }
+}

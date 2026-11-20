@@ -1,0 +1,16 @@
+---
+import script from "qa-studio/standalone?url";
+import type { QAStudioProps } from "qa-studio";
+
+type Props = QAStudioProps;
+const { enabled = true, brand, breakpoints, studio } = Astro.props;
+---
+{enabled && (
+  <script
+    is:inline
+    defer
+    src={script}
+    data-qa-studio={JSON.stringify({ brand, breakpoints, studio })}
+    data-astro-rerun
+  ></script>
+)}
