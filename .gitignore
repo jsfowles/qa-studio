@@ -1,14 +1,12 @@
 .DS_Store
 node_modules/
-.env
-.env.*
-!.env.example
 dist/
 .data/
-.netlify/
 playwright-report/
 test-results/
-
-# Local review data and the retired editor prototype.
-/prototype/rounds.json
-/prototype/editor.js
+.next/
+next-env.d.ts
+.env.local
+.env.*.local
+/public/qa-studio.js
+*.tsbuildinfo

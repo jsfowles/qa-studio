@@ -1,89 +1,45 @@
 {
   "name": "qa-studio",
   "version": "0.1.0-rc.3",
-  "private": false,
-  "description": "White-label comments, priorities, markup, and measurements for website previews.",
+  "private": true,
+  "description": "Standalone widget for annotating web previews and copying feedback as JSON.",
   "scripts": {
-    "dev": "tsx scripts/dev.ts",
-    "build": "vite build --config vite.widget.config.ts && tsc --declaration --emitDeclarationOnly --noEmit false --outDir dist/types && cp dist/types/src/widget/index.d.ts dist/package/index.d.ts && cp src/widget/QAStudio.astro dist/package/QAStudio.astro && npm run build:standalone",
-    "build:widget": "npm run build",
+    "dev": "vite --config vite.widget.config.ts --host 127.0.0.1",
+    "build": "npm run build:widget && next build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "worker": "tsx scripts/worker.ts",
-    "build:inbox": "vite build",
-    "prepack": "npm run build",
-    "build:extension": "vite build --config vite.widget.config.ts --mode extension",
-    "build:standalone": "vite build --config vite.widget.config.ts --mode standalone",
     "test:widget": "node scripts/check-widget.mjs",
-    "dev:widget": "vite --host 127.0.0.1 --port 4319 --strictPort",
-    "test:studio": "node scripts/check-studio.mjs",
-    "build:playback": "vite build --config vite.widget.config.ts --mode playback"
+    "build:widget": "vite build --config vite.widget.config.ts && mkdir -p public && cp dist/standalone/qa-studio.js public/qa-studio.js",
+    "dev:dashboard": "npm run build:widget && next dev",
+    "start": "next start"
   },
   "type": "module",
   "engines": {
     "node": ">=22.12"
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.14.0",
-    "@electric-sql/pglite": "^0.2.17",
-    "@hono/node-server": "^2.1.8",
     "@playwright/test": "^1.65.1",
-    "@tabler/icons-react": "3.52.0",
     "@types/node": "^26.6.6",
-    "@types/pg": "^8.23.1",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
-    "@vercel/blob": "^2.9.0",
     "@vitejs/plugin-react": "^6.3.0",
-    "hono": "^4.13.18",
     "html-to-image": "^1.11.13",
-    "jose": "^6.2.17",
-    "lucide-react": "^1.73.0",
-    "pg": "^8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "tsx": "^4.23.15",
+    "sass": "^1.108.2",
     "typescript": "^7.0.2",
     "vite": "^8.3.8",
     "vitest": "^5.1.0",
     "zod": "^4.6.7"
   },
   "license": "UNLICENSED",
-  "files": [
-    "dist/package",
-    "dist/standalone"
-  ],
-  "exports": {
-    ".": {
-      "types": "./dist/package/index.d.ts",
-      "import": "./dist/package/index.js"
-    },
-    "./astro": "./dist/package/QAStudio.astro",
-    "./standalone": "./dist/standalone/qa-studio.js"
-  },
-  "types": "./dist/package/index.d.ts",
-  "sideEffects": [
-    "./dist/standalone/qa-studio.js"
-  ],
-  "peerDependencies": {
-    "react": ">=18.2.0 <20",
-    "react-dom": ">=18.2.0 <20"
-  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/jsfowles/qa-studio.git"
   },
-  "peerDependenciesMeta": {
-    "react": {
-      "optional": true
-    },
-    "react-dom": {
-      "optional": true
-    }
-  },
-  "overrides": {
-    "@vercel/cli-config": {
-      "zod": "$zod"
-    }
+  "dependencies": {
+    "jose": "6.2.18",
+    "lucide-react": "1.72.0",
+    "next": "16.4.6"
   }
 }

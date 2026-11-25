@@ -7,126 +7,14 @@ import {
   type Point,
   type Project,
   type Rect,
-} from "../shared/model";
+} from "./model";
 
-// Layout spacing belongs to the heading, not a full-text inline paint wrapper.
-// Partial text, links, semantic/focusable spans, and non-inline boxes stay exact.
-export function gapTarget(node: Element, exact = false): Element {
-  if (exact || node.localName !== "span") return node;
-  const heading = node.closest("h1,h2,h3,h4,h5,h6");
-  const text = (el:Element) => el.textContent?.replace(/\s+/g," ").trim();
-  if (!heading || !text(node) || text(node) !== text(heading)) return node;
-  for (let el:Element|null=node; el && el!==heading; el=el.parentElement) {
-    if (el.localName !== "span" || getComputedStyle(el).display !== "inline" ||
-      el.matches("[tabindex],[contenteditable],[aria-label],[aria-labelledby]") ||
-      (el.hasAttribute("role") && !["presentation","none"].includes(el.getAttribute("role")!))) return node;
-  }
-  if (node.querySelector("a,button,input,select,textarea,img,svg,[tabindex],[contenteditable]")) return node;
-  return heading;
-}
-
-const props = [
-  "font-family",
-  "font-size",
-  "font-weight",
-  "font-style",
-  "line-height",
-  "letter-spacing",
-  "text-align",
-  "text-transform",
-  "text-decoration",
-  "white-space",
-  "word-break",
-  "overflow-wrap",
-  "color",
-  "background-color",
-  "background-image",
-  "background-size",
-  "background-position",
-  "background-repeat",
-  "opacity",
-  "box-shadow",
-  "filter",
-  "border-top",
-  "border-right",
-  "border-bottom",
-  "border-left",
-  "border-radius",
-  "outline",
-  "box-sizing",
-  "width",
-  "height",
-  "min-width",
-  "min-height",
-  "max-width",
-  "max-height",
-  "padding",
-  "margin",
-  "overflow-x",
-  "overflow-y",
-  "display",
-  "position",
-  "top",
-  "right",
-  "bottom",
-  "left",
-  "z-index",
-  "row-gap",
-  "column-gap",
-  "flex-direction",
-  "flex-wrap",
-  "flex-grow",
-  "flex-shrink",
-  "flex-basis",
-  "justify-content",
-  "align-items",
-  "align-self",
-  "grid-template-columns",
-  "grid-template-rows",
-  "grid-column",
-  "grid-row",
-  "transform",
-  "transform-origin",
-];
-const parentProps = [
-  "display",
-  "position",
-  "width",
-  "height",
-  "padding",
-  "margin",
-  "row-gap",
-  "column-gap",
-  "flex-direction",
-  "justify-content",
-  "align-items",
-  "grid-template-columns",
-  "grid-template-rows",
-  "background-color",
-  "background-image",
-  "transform",
-];
-const pseudoProps = [
-  "display",
-  "position",
-  "width",
-  "height",
-  "background-color",
-  "background-image",
-  "background-size",
-  "background-position",
-  "border",
-  "opacity",
-  "box-shadow",
-  "transform",
-];
 export const short = (value: string | null | undefined, max = 160) =>
   (value || "").replace(/\s+/g, " ").trim().slice(0, max);
-export function selectorFor(node: Element, full = false) {
+export const selectorFor = (node: Element) => {
   const bits: string[] = [];
   for (let at: Element | null = node; at; at = at.parentElement) {
     if (
-      !full &&
       at.id &&
       document.querySelectorAll(`#${CSS.escape(at.id)}`).length === 1
     ) {
@@ -139,18 +27,10 @@ export function selectorFor(node: Element, full = false) {
           (peer) => peer.localName === tag
         )
       : [];
-    bits.unshift(
-      `${tag}${full && at.id ? `#${CSS.escape(at.id)}` : ""}${
-        full
-          ? Array.from(at.classList)
-              .map((name) => `.${CSS.escape(name)}`)
-              .join("")
-          : ""
-      }${peers.length > 1 ? `:nth-of-type(${peers.indexOf(at) + 1})` : ""}`
-    );
+    bits.unshift(peers.length > 1 ? `${tag}:nth-of-type(${peers.indexOf(at) + 1})` : tag);
   }
   return bits.join(" > ");
-}
+};
 const privateContent = [
   "input", "textarea", "select", "[contenteditable]",
   "[role~='textbox']", "[role~='searchbox']", "[role~='combobox']", "[role~='spinbutton']",
@@ -166,7 +46,7 @@ export function capturePageUrl() {
   return url.href;
 }
 
-export function nodeText(node: Element) {
+const nodeText = (node: Element) => {
   if (node.closest(privateContent) || node.querySelector(privateContent)) return "";
   if (node instanceof HTMLImageElement) {
     let name = "";
@@ -188,42 +68,17 @@ export function nodeText(node: Element) {
     node.getAttribute("aria-label") ||
     ""
   );
-}
-export function describe(node: Element) {
+};
+export const captureTarget = (node: Element, project: Project, point?: Point): Capture => {
+  const rect = node.getBoundingClientRect();
   const label = node.id ? `${node.localName}#${node.id}` : node.localName;
   const text = nodeText(node);
-  return short(text ? `${label}: ${text}` : label, 400);
-}
-function readCss(node: Element, names: string[], pseudo?: string) {
-  const style = getComputedStyle(node, pseudo);
-  return Object.fromEntries(
-    names.map((name) => [
-      name,
-      style.getPropertyValue(name).trim()
-        .replace(/url\((?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^)]*)\)/gi, 'url("[redacted]")')
-        .slice(0, 1500),
-    ])
-  );
-}
-export function captureTarget(
-  node: Element,
-  project: Project,
-  point?: Point
-): Capture {
-  const rect = node.getBoundingClientRect();
-  const at = point || {
-    x: rect.left + rect.width / 2 + scrollX,
-    y: rect.top + rect.height / 2 + scrollY,
-  };
-  const parent = node.parentElement;
   return {
     url: capturePageUrl().slice(0, 4000),
     path: location.pathname.slice(0, 2000),
-    title: document.title.slice(0, 400),
     selector: selectorFor(node).slice(0, 8000),
-    fullPath: selectorFor(node, true).slice(0, 16000),
-    element: describe(node),
-    text: short(nodeText(node), 2000),
+    element: short(text ? `${label}: ${text}` : label, 400),
+    text: short(text, 2000),
     classes: (node.getAttribute("class") || "").slice(0, 4000),
     rect: {
       x: rect.left + scrollX,
@@ -231,34 +86,19 @@ export function captureTarget(
       width: rect.width,
       height: rect.height,
     },
-    point: at,
+    point: point ?? {
+      x: rect.left + scrollX + rect.width / 2,
+      y: rect.top + scrollY + rect.height / 2,
+    },
     viewport: {
       width: innerWidth,
       height: innerHeight,
-      dpr: devicePixelRatio,
       scrollX,
       scrollY,
-      userAgent: navigator.userAgent.slice(0, 1000),
     },
     breakpoint: { ...breakpointAt(project, innerWidth) },
-    styles: readCss(node, props),
-    parent: parent
-      ? {
-          element: parent.localName,
-          selector: selectorFor(parent).slice(0, 8000),
-          styles: readCss(parent, parentProps),
-        }
-      : null,
-    nearby: "",
-    pseudos: ["::before", "::after"].map((name) => ({
-      name,
-      styles: readCss(node, pseudoProps, name),
-    })),
-    capturedAt: new Date().toISOString(),
-    source: null,
-    revision: project.baseSha,
   };
-}
+};
 export function resolve(selector: string): Element | null {
   try {
     return document.querySelector(selector);
@@ -277,46 +117,6 @@ export function visible(node: Element | null): node is Element {
     style.visibility !== "hidden" &&
     style.opacity !== "0"
   );
-}
-export function gapFor(first: Element, second: Element) {
-  const a = first.getBoundingClientRect(),
-    b = second.getBoundingClientRect();
-  const gaps: { axis: "x" | "y"; value: number; points: Point[] }[] = [];
-  if (a.right <= b.left || b.right <= a.left) {
-    const [left, right] = a.left <= b.left ? [a, b] : [b, a];
-    const low = Math.max(a.top, b.top),
-      high = Math.min(a.bottom, b.bottom);
-    const y =
-      high >= low
-        ? (low + high) / 2
-        : (a.top + a.height / 2 + b.top + b.height / 2) / 2;
-    gaps.push({
-      axis: "x",
-      value: right.left - left.right,
-      points: [
-        { x: left.right, y },
-        { x: right.left, y },
-      ],
-    });
-  }
-  if (a.bottom <= b.top || b.bottom <= a.top) {
-    const [top, bottom] = a.top <= b.top ? [a, b] : [b, a];
-    const low = Math.max(a.left, b.left),
-      high = Math.min(a.right, b.right);
-    const x =
-      high >= low
-        ? (low + high) / 2
-        : (a.left + a.width / 2 + b.left + b.width / 2) / 2;
-    gaps.push({
-      axis: "y",
-      value: bottom.top - top.bottom,
-      points: [
-        { x, y: top.bottom },
-        { x, y: bottom.top },
-      ],
-    });
-  }
-  return { boxes: [a, b], gaps };
 }
 export async function imageFile(file: File) {
   if (!["image/png", "image/jpeg", "image/webp"].includes(file.type))
@@ -353,7 +153,7 @@ export async function imageFile(file: File) {
 export async function snapshotImage(node: Element) {
   if (!(node instanceof HTMLElement))
     throw new Error(
-      "Image capture needs an HTML element. The CSS snapshot is still available."
+      "Image capture needs an HTML element."
     );
   if (node.closest(privateContent)) {
     throw new Error("Choose the surrounding element to capture an image without form fields.");
@@ -401,7 +201,7 @@ export async function snapshotImage(node: Element) {
   });
   if (image.length > 1900000)
     throw new Error(
-      "The image is too large to attach. The comment and CSS snapshot are still available."
+      "The image is too large to attach."
     );
   return image;
 }
@@ -456,7 +256,7 @@ export function placeCapturedMark(mark: Mark, item: Annotation): Mark {
 }
 
 export function placeMark(mark: Mark, item: MarkTarget): Mark | null {
-    const anchors = markAnchors(mark, item);
+  const anchors = markAnchors(mark, item);
   if (!anchors.length) return mark;
   const live = anchors.map((anchor) => {
     const node = resolve(anchor.selector);
@@ -481,3 +281,9 @@ export function placeMark(mark: Mark, item: MarkTarget): Mark | null {
     }),
   };
 }
+
+export const captureLabel = (item: Annotation) => {
+  const tag = item.capture.element.split(/[\s:#.]/, 1)[0];
+  if (["main", "body", "html"].includes(tag)) return "Page";
+  return short(item.capture.text || item.capture.element, 42);
+};

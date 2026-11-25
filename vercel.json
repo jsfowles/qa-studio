@@ -1,21 +1,5 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": "vite",
-  "buildCommand": "npm run build:inbox",
-  "outputDirectory": "dist/app",
-  "crons": [{ "path": "/api/cron/archive-rounds", "schedule": "0 6 * * *" }],
-  "rewrites": [
-    {
-      "source": "/api/:path*",
-      "destination": "/api"
-    },
-    {
-      "source": "/prototype/:path*",
-      "destination": "/prototype/index.html"
-    },
-    {
-      "source": "/((?!api/|assets/).*)",
-      "destination": "/index.html"
-    }
-  ]
+  "framework": "nextjs",
+  "buildCommand": "npm run build"
 }

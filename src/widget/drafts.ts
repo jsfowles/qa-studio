@@ -1,233 +1,106 @@
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   annotationSchema,
-  batchInputSchema,
   feedbackFileLimit,
   feedbackSchema,
+  priorityNames,
+  scopeLabel,
+  targetLabel,
+  targetsOf,
   type Annotation,
-  type BatchInput,
   type FeedbackFile,
+  type Mark,
+  type Point,
   type Project,
-} from "../shared/model";
+} from "./model";
 import { short } from "./capture";
 
-export type Saved = {
-  version: 2;
-  drafts: Annotation[];
-  submitted: { id: string; title: string; count: number; at: string }[];
-  pending: BatchInput | null;
-  pendingStorage?: true;
-};
-
-export const emptyDrafts = (): Saved => ({
-  version: 2,
-  drafts: [],
-  submitted: [],
-  pending: null,
-});
-
-export function pageUrl() {
+export const pageUrl = () => {
   const page = new URL(location.href);
   page.searchParams.delete("qaStudio");
   page.hash = "";
   return page.href;
-}
-
-function filePrefix(project: Project, includeBuild = true) {
-  const scope = [location.origin, project.id, project.branch]
-    .map(encodeURIComponent)
-    .join(":");
-  return `qa-studio:file:v1:${scope}:${
-    includeBuild ? `${project.baseSha || "unknown"}:` : ""
-  }`;
-}
-
-function serverPrefix(project: Project, server: string) {
-  return `qa-studio:v2:${server}:${project.id}:${project.branch}:${project.baseSha}:`;
-}
-
-function roundsKey(project: Project) {
-  return `qa-studio:rounds:${filePrefix(project, false)}`;
-}
-
-export type DraftStore = Pick<Storage, "getItem" | "setItem"> & {
-  keys(): string[];
 };
 
-function readRounds(project: Project, store: DraftStore): FeedbackFile[] {
-  const rows = JSON.parse(store.getItem(roundsKey(project)) || "[]");
-  if (!Array.isArray(rows)) {
-    throw new Error("Submitted rounds could not be read. Your comments are kept.");
+const filePrefix = () =>
+  `qa-studio:file:v1:${encodeURIComponent(location.origin)}:page-feedback::unknown:`;
+
+const sameSnapshot = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+const readSaved = (raw: string | null): Annotation[] => {
+  if (!raw) return [];
+  const saved = JSON.parse(raw);
+  if (
+    !saved || saved.version !== 2 || !Array.isArray(saved.drafts)
+  ) {
+    throw new Error("Saved comments could not be read. Your drafts are kept.");
   }
-  return rows.map((value) => {
-    const file = feedbackSchema.parse(value);
-    if (
-      file.project.id !== project.id ||
-      !file.project.origins.includes(location.origin) ||
-      !file.batch.round
-    ) {
-      throw new Error("Submitted rounds do not match this preview. Your comments are kept.");
+
+  // Retire measurements from existing drafts while keeping the comments.
+  const drafts: unknown[] = saved.drafts.map((item: unknown) => {
+    if (!item || typeof item !== "object" || !("marks" in item) || !Array.isArray(item.marks)) {
+      return item;
     }
-    return file;
+    return { ...item, marks: item.marks.filter((mark) => mark?.kind !== "measure") };
   });
-}
-
-function archivedSnapshots(rounds: FeedbackFile[]) {
-  return new Set(rounds.flatMap((round) =>
-    round.batch.annotations.map((item) => JSON.stringify(item)),
-  ));
-}
-
-function unsubmitted(items: Annotation[], archived: Set<string>) {
-  return items.filter((item) => !archived.has(JSON.stringify(item)));
-}
-
-function sameSnapshot(a: Annotation | undefined, b: Annotation | undefined) {
-  return JSON.stringify(a) === JSON.stringify(b);
-}
-
-function validSaved(saved: Saved) {
-  return saved.version === 2 &&
-    Array.isArray(saved.drafts) &&
-    Array.isArray(saved.submitted) &&
-    saved.drafts.every((item) => annotationSchema.safeParse(item).success) &&
-    (!saved.pending || batchInputSchema.safeParse(saved.pending).success);
-}
-
-function readSaved(raw: string | null): Saved {
-  const saved = raw ? JSON.parse(raw) : emptyDrafts();
-  if (!saved || typeof saved !== "object" || !validSaved(saved)) {
-    throw new Error(
-      "Saved comments could not be read. They are preserved. Export is paused so none are silently left out.",
-    );
+  if (!drafts.every((item): item is Annotation => annotationSchema.safeParse(item).success)) {
+    throw new Error("Saved comments could not be read. Your drafts are kept.");
   }
-  return saved;
-}
+  return drafts;
+};
 
-export async function copyJson(text: string) {
+export const copyJson = async (text: string) => {
   try {
     await navigator.clipboard.writeText(text);
     return true;
   } catch {
     return false;
   }
-}
+};
 
-function nextRound(rounds: FeedbackFile[]) {
-  return Math.max(0, ...rounds.map((round) => round.batch.round || 0)) + 1;
-}
-
-type FileSubmission =
-  | { kind: "stale" }
-  | { kind: "needs-copy"; file: FeedbackFile }
-  | { kind: "archived"; rounds: FeedbackFile[] }
-  | { kind: "saved"; saved: Saved; round: number };
-
-export class DraftPersistence {
+class DraftPersistence {
   private key = "";
-  private base = emptyDrafts();
+  private base: Annotation[] = [];
   private readable = true;
 
-  constructor(
-    private readonly fileMode: boolean,
-    private readonly server: string,
-    private readonly store: DraftStore = {
-      getItem: (key) => localStorage.getItem(key),
-      setItem: (key, value) => localStorage.setItem(key, value),
-      keys: () => Object.keys(localStorage),
-    },
-  ) {}
-
-  loadFile(project: Project) {
-    this.open(project);
+  load() {
+    this.key = filePrefix() + pageUrl();
     let raw: string | null;
-    let keys: string[];
     try {
-      raw = this.store.getItem(this.key);
-      keys = this.store.keys();
-      this.readable = true;
+      raw = localStorage.getItem(this.key);
     } catch {
       this.readable = false;
       return null;
     }
-    const saved = readSaved(raw);
-    const rounds = readRounds(project, this.store);
-    const current = this.restoreFile(saved, rounds);
-    const olderBuild = keys.some((key) =>
-      key.startsWith(filePrefix(project, false)) && !key.startsWith(filePrefix(project)),
-    );
-    return { saved: current, rounds, olderBuild };
+    return this.restore(readSaved(raw));
   }
 
-  loadConnected(project: Project) {
-    this.open(project);
-    const raw = this.store.getItem(this.key);
-    const saved = raw ? JSON.parse(raw) : emptyDrafts();
-    if (!validSaved(saved)) {
-      throw new Error(
-        "Saved drafts could not be read. They have been preserved. Contact your project owner before replacing them.",
-      );
+  sync(changedKey: string, current: Annotation[]) {
+    if (!changedKey.startsWith(filePrefix()) || !sameSnapshot(current, this.base)) return;
+    return this.restore(readSaved(localStorage.getItem(this.key)));
+  }
+
+  save(next: Annotation[], update: (saved: Annotation[]) => void) {
+    if (!this.readable) {
+      update(next);
+      return;
     }
-    return saved as Saved;
-  }
-
-  hasOlderConnectedDrafts(project: Project) {
-    const page = pageUrl();
-    const prefix = `qa-studio:v2:${this.server}:${project.id}:${project.branch}:`;
-    return this.store.keys().some((key) => {
-      if (key === this.key || !key.startsWith(prefix) || !key.endsWith(`:${page}`)) {
-        return false;
-      }
-      try {
-        const prior = JSON.parse(this.store.getItem(key) || "null");
-        return Boolean(prior?.drafts?.length || prior?.pending);
-      } catch {
-        return true;
-      }
-    });
-  }
-
-  syncFile(project: Project, changedKey: string, current: Saved) {
-    if (
-      (!changedKey.startsWith(filePrefix(project)) && changedKey !== roundsKey(project)) ||
-      JSON.stringify(current.drafts) !== JSON.stringify(this.base.drafts)
-    ) return;
-
-    const saved = readSaved(this.store.getItem(this.key));
-    const rounds = readRounds(project, this.store);
-    return { saved: this.restoreFile(saved, rounds), rounds };
-  }
-
-  save(next: Saved, project: Project | null, update: (saved: Saved) => void) {
-    if (this.fileMode && this.readable) {
-      const disk = readSaved(this.store.getItem(this.key));
-      const archived = archivedSnapshots(project ? readRounds(project, this.store) : []);
-      next = this.mergeDrafts(next, disk, archived);
-    }
-
-    // Keep the in-memory edit available for export if the browser rejects the write.
-    update(next);
+    const disk = readSaved(localStorage.getItem(this.key));
+    const merged = this.mergeDrafts(next, disk);
+    update(merged);
     try {
-      this.store.setItem(this.key, JSON.stringify(next));
-      this.base = structuredClone(next);
+      localStorage.setItem(this.key, JSON.stringify({ version: 2, drafts: merged }));
+      this.base = structuredClone(merged);
     } catch {
-      throw new Error(this.fileMode
-        ? "Browser storage is full or unavailable. Keep this page open and export your comments before leaving."
-        : "Browser storage is full or unavailable. Keep this page open. Submission pauses until the batch can be saved.");
+      throw new Error("Browser storage is full or unavailable. Keep this page open and copy your comments before leaving.");
     }
   }
 
-  collect(project: Project, current: Saved, onUnavailable: () => void) {
+  collect(current: Annotation[], onUnavailable: () => void) {
     const annotations = new Map<string, Annotation>();
-    const archived = archivedSnapshots(this.fileMode ? readRounds(project, this.store) : []);
     const add = (item: Annotation) => {
-      if (archived.has(JSON.stringify(item))) return;
-      if (
-        new URL(item.capture.url).origin !== location.origin ||
-        (item.capture.revision || "") !== project.baseSha
-      ) {
-        throw new Error(
-          "A saved comment does not match this preview build. It is preserved. Export is paused so builds are not mixed.",
-        );
+      if (new URL(item.capture.url).origin !== location.origin) {
+        throw new Error("A saved comment belongs to another website. Your drafts are kept.");
       }
       const prior = annotations.get(item.id);
       if (prior && !sameSnapshot(prior, item)) {
@@ -238,107 +111,43 @@ export class DraftPersistence {
       annotations.set(item.id, item);
     };
 
-    current.drafts.forEach(add);
-    if (!this.readable) return [...annotations.values()];
+    if (!this.readable) return current;
 
     let keys: string[];
     try {
-      keys = this.store.keys();
+      keys = Object.keys(localStorage);
     } catch {
       this.readable = false;
       onUnavailable();
-      return [...annotations.values()];
+      return current;
     }
 
-    const prefix = this.prefix(project);
+    const disk = readSaved(localStorage.getItem(this.key));
+    this.mergeDrafts(current, disk).forEach(add);
+    const prefix = filePrefix();
     for (const key of keys) {
-      if (!key.startsWith(prefix)) continue;
-      const saved = readSaved(this.store.getItem(key));
-      if (!this.fileMode && saved.pending && saved.pending.id !== current.pending?.id) {
-        throw new Error(
-          "A round is awaiting confirmation on another page. Retry that submission before starting another round.",
-        );
-      }
-      saved.drafts.forEach(add);
+      if (!key.startsWith(prefix) || key === this.key) continue;
+      const saved = readSaved(localStorage.getItem(key));
+      saved.forEach(add);
     }
     return [...annotations.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   }
 
-  submitFile(project: Project, opts: {
-    current: () => Saved;
-    copiedFile?: FeedbackFile;
-    onUnavailable: () => void;
-    update: (result: FileSubmission) => void;
-  }): Promise<void> {
-    const key = roundsKey(project);
-    return navigator.locks.request(key, async () => {
-      const file = opts.copiedFile
-        ? structuredClone(opts.copiedFile)
-        : this.makeFile(project, opts.current(), opts.onUnavailable);
-      const archived = readRounds(project, this.store);
-      if (
-        file.batch.round !== nextRound(archived) ||
-        unsubmitted(file.batch.annotations, archivedSnapshots(archived)).length !== file.batch.annotations.length
-      ) {
-        opts.update({ kind: "stale" });
-        return;
-      }
-      if (!opts.copiedFile && !await copyJson(JSON.stringify(file, null, 2))) {
-        opts.update({ kind: "needs-copy", file });
-        return;
-      }
-      const rounds = [file, ...archived];
-      // Archive the exact snapshots before clearing drafts, without rewriting other pages.
-      try {
-        this.store.setItem(key, JSON.stringify(rounds));
-      } catch {
-        throw new Error("The round could not be saved. Your comments are kept. Free browser storage and try again.");
-      }
-      opts.update({ kind: "archived", rounds });
-      const saved = readSaved(this.store.getItem(this.key));
-      // Update both snapshots before release lets another tab act on this round.
-      opts.update({ kind: "saved", saved: this.restoreFile(saved, rounds), round: file.batch.round });
-    });
-  }
-
-  clearSubmittedPages(project: Project, submitted: Annotation[]) {
-    const prefix = this.prefix(project);
-    for (const key of this.store.keys()) {
-      if (key === this.key || !key.startsWith(prefix)) continue;
-      const page = readSaved(this.store.getItem(key));
-      page.drafts = page.drafts.filter((item) =>
-        !submitted.some((sent) => item.id === sent.id && sameSnapshot(item, sent)),
-      );
-      this.store.setItem(key, JSON.stringify(page));
-    }
-  }
-
-  private open(project: Project) {
-    this.key = this.prefix(project) + pageUrl();
-  }
-
-  private prefix(project: Project) {
-    return this.fileMode ? filePrefix(project) : serverPrefix(project, this.server);
-  }
-
-  private restoreFile(saved: Saved, rounds: FeedbackFile[]) {
-    saved.drafts = unsubmitted(saved.drafts, archivedSnapshots(rounds));
+  private restore(saved: Annotation[]) {
     this.base = structuredClone(saved);
     return saved;
   }
 
-  private mergeDrafts(next: Saved, disk: Saved, archived: Set<string>) {
-    const before = new Map(this.base.drafts.map((item) => [item.id, item]));
-    const after = new Map(next.drafts.map((item) => [item.id, item]));
-    const merged = new Map(unsubmitted(disk.drafts, archived).map((item) => [item.id, item]));
+  private mergeDrafts(next: Annotation[], disk: Annotation[]) {
+    const before = new Map(this.base.map((item) => [item.id, item]));
+    const after = new Map(next.map((item) => [item.id, item]));
+    const merged = new Map(disk.map((item) => [item.id, item]));
     for (const id of new Set([...before.keys(), ...after.keys()])) {
       const prior = before.get(id);
       const updated = after.get(id);
       if (sameSnapshot(prior, updated)) continue;
 
-      // An edit can start the next round unless another tab saved a newer draft.
-      const base = prior && !archived.has(JSON.stringify(prior)) ? prior : undefined;
-      if (!sameSnapshot(merged.get(id), base) && !sameSnapshot(merged.get(id), updated)) {
+      if (!sameSnapshot(merged.get(id), prior) && !sameSnapshot(merged.get(id), updated)) {
         throw new Error(
           "This comment changed in another tab. Your edit is kept here. Reload and review the saved comment before replacing it.",
         );
@@ -346,23 +155,22 @@ export class DraftPersistence {
       if (updated) merged.set(id, updated);
       else merged.delete(id);
     }
-    return { ...next, drafts: [...merged.values()] };
+    return [...merged.values()];
   }
 
-  private makeFile(project: Project, current: Saved, onUnavailable: () => void) {
-    const annotations = this.collect(project, current, onUnavailable);
-    if (!annotations.length) throw new Error("Save a comment before submitting");
+  exportJson(project: Project, current: Annotation[], onUnavailable: () => void) {
+    const annotations = this.collect(current, onUnavailable);
+    if (!annotations.length) throw new Error("Save a comment before copying");
     const draft: FeedbackFile = {
       format: "qa-studio",
       version: 1,
       exportedAt: new Date().toISOString(),
-      project: structuredClone(project),
+      project,
       batch: {
         id: crypto.randomUUID(),
         projectId: project.id,
         title: short(`${project.name} feedback`, 160),
-        round: nextRound(readRounds(project, this.store)),
-        annotations: structuredClone(annotations),
+        annotations,
       },
     };
     const parsed = feedbackSchema.safeParse(draft);
@@ -371,12 +179,172 @@ export class DraftPersistence {
         `This export is not ready: ${parsed.error.issues[0]?.message || "Check the comments."} Your drafts are kept.`,
       );
     }
-    const text = JSON.stringify(parsed.data, null, 2);
+    const { batch, ...header } = parsed.data;
+    const prompt = roundPrompt(batch.annotations);
+    const text = JSON.stringify({ ...header, prompt, batch }, null, 2);
     if (new TextEncoder().encode(text).byteLength > feedbackFileLimit) {
       throw new Error(
         "This export exceeds 25 MB. Remove some attached images or comments, then copy again. Your drafts are kept.",
       );
     }
-    return parsed.data;
+    return text;
   }
 }
+
+type DraftOptions = {
+  syncEnabled: boolean;
+  onError: (error: unknown) => void;
+  onStatus: (message: string) => void;
+  onSyncError: () => void;
+};
+
+export const useDrafts = ({ syncEnabled, onError, onStatus, onSyncError }: DraftOptions) => {
+  const [disk] = useState(() => new DraftPersistence());
+  const [drafts, setDrafts] = useState<Annotation[]>([]);
+  const latest = useRef(drafts);
+  const [otherCount, setOtherCount] = useState(0);
+  const [removed, setRemoved] = useState<Annotation | null>(null);
+
+  const publish = (saved: Annotation[]) => {
+    latest.current = saved;
+    setDrafts(saved);
+  };
+
+  const storageUnavailable = () => {
+    onStatus("Only comments in this tab are available. Browser storage cannot be read. Export before leaving.");
+  };
+
+  const refresh = (saved: Annotation[]) => {
+    publish(saved);
+    setOtherCount(disk.collect(saved, storageUnavailable).length - saved.length);
+  };
+
+  const load = () => {
+    const saved = disk.load();
+    if (saved) refresh(saved);
+    return Boolean(saved);
+  };
+
+  const sync = useEffectEvent((event: StorageEvent) => {
+    if (!syncEnabled || !event.key) return;
+    try {
+      const saved = disk.sync(event.key, latest.current);
+      if (!saved) return;
+      refresh(saved);
+      onStatus("Saved comments changed in another tab.");
+    } catch (error) {
+      onError(error);
+      onSyncError();
+    }
+  });
+
+  useEffect(() => {
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, []);
+
+  const write = (drafts: Annotation[], keepOnFailure?: Annotation) => {
+    try {
+      disk.save(drafts, publish);
+      return true;
+    } catch (error) {
+      const current = latest.current;
+      // Retain unsaved additions and edits for export, but roll back a failed deletion.
+      if (keepOnFailure && !current.some((item) => item.id === keepOnFailure.id)) {
+        publish([...current, keepOnFailure]);
+      }
+      onError(error);
+      return false;
+    }
+  };
+
+  const save = (edit: Annotation, project: Project | null) => {
+    const parsed = annotationSchema.safeParse(edit);
+    if (!parsed.success) {
+      onError(new Error(parsed.error.issues[0]?.message || "Check this comment before saving."));
+      return false;
+    }
+    const targets = targetsOf(parsed.data);
+    if (project && !project.breakpoints.some((bp) =>
+      targets.breakpoints.includes(bp.id) &&
+      (targets.max === undefined || targets.max >= bp.min) &&
+      (targets.min === undefined || bp.max === null || targets.min < bp.max)
+    )) {
+      onError(new Error("Choose a breakpoint that includes this width range."));
+      return false;
+    }
+    const current = latest.current;
+    return write(current.some((item) => item.id === edit.id)
+      ? current.map((item) => item.id === edit.id ? parsed.data : item)
+      : [...current, parsed.data]);
+  };
+
+  const remove = (id: string) => {
+    const current = latest.current;
+    const item = current.find((draft) => draft.id === id);
+    if (!item || !write(current.filter((draft) => draft.id !== id), item)) return null;
+    setRemoved(item);
+    return { hasDrafts: latest.current.length + otherCount > 0 };
+  };
+
+  const undo = () => {
+    if (!removed || !write([
+      ...latest.current.filter((item) => item.id !== removed.id),
+      removed,
+    ])) return null;
+    setRemoved(null);
+    return removed;
+  };
+
+  const prepareExport = (project: Project) =>
+    disk.exportJson(project, latest.current, storageUnavailable);
+
+
+  return { drafts, otherCount, removed, load, save, remove, undo, prepareExport };
+};
+
+const px = (value: number) => `${Math.round(value * 100) / 100}px`;
+
+type Frame = Annotation["capture"]["viewport"];
+
+const frameText = ({ width, height, scrollX, scrollY }: Frame) =>
+  `${width} × ${height} CSS px, scroll x=${px(scrollX)}, y=${px(scrollY)}`;
+
+const pointText = ({ x, y }: Point) => `(${px(x)}, ${px(y)})`;
+
+const promptMarkup = (mark: Mark, viewport: Frame) => {
+  const anchors = mark.anchors?.map(({ selector }) => selector).join(" → ");
+  const geometry = mark.kind === "draw"
+    ? "See the annotations in this JSON for the full drawing path."
+    : `Document endpoints: ${pointText(mark.points[0])} → ${pointText(mark.points[mark.points.length - 1])}.`;
+  return `Markup: ${mark.kind} at ${frameText(mark.frame ?? viewport)}. ${geometry}${anchors ? ` Anchors: ${anchors}` : ""}`;
+};
+
+const promptComment = (item: Annotation, index: number) => {
+  const { capture, comment, priority } = item;
+  return [
+    `### Comment ${index}`,
+    `> ${comment.replaceAll("\n", "\n> ")}`,
+    "",
+    `Page: ${capture.url}`,
+    `Priority: ${priorityNames[priority]} · Scope: ${item.targets ? targetLabel(item) : scopeLabel(capture.breakpoint)}`,
+    ...(capture.element ? [`Element: ${capture.element.replace(/\s+/g, " ").trim()}`] : []),
+    `Selector: ${capture.selector}`,
+    ...(capture.classes ? [`Classes: ${capture.classes}`] : []),
+    `Captured on ${capture.breakpoint.label} at ${frameText(capture.viewport)}`,
+    ...(item.video ? [`Recording: ${item.video}`] : []),
+    ...(item.screenshot ? ["Saved image: See the matching annotation in this JSON."] : []),
+    ...item.marks.map((mark) => promptMarkup(mark, capture.viewport)),
+  ].join("\n");
+};
+
+const roundPrompt = (annotations: Annotation[]) =>
+  [
+    "# QA feedback",
+    "",
+    "Use each comment’s page, viewport, and captured evidence to locate the affected area. Flag comments with unclear targets.",
+    "",
+    "## Comments",
+    "",
+    annotations.map((item, index) => promptComment(item, index + 1)).join("\n\n"),
+  ].join("\n");

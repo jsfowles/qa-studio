@@ -1,0 +1,286 @@
+:host {
+  /* Color: navy ink, a pale mint and its deep teal for anything active or selected, green for confirmations, and green, amber, and red for priority. */
+  --qa-ink: #2e3a55;
+  --qa-muted: #5b6880;
+  --qa-line: #d1dde0;
+  --qa-fill: #e2eef0;
+  --qa-surface: #fff;
+  --qa-select: #0f4c5c;
+  --qa-ok: #24704e;
+  --qa-ok-fill: #eef7f1;
+  --qa-warning: #966411;
+  --qa-danger: #b5303d;
+  /* Mixed from the colors above. Field edges need 3:1 against the surface. */
+  --qa-line-strong: color-mix(in oklab, var(--qa-muted) 75%, var(--qa-surface));
+  --qa-shadow:
+    0 18px 44px -10px color-mix(in srgb, var(--qa-ink) 34%, transparent),
+    0 5px 14px color-mix(in srgb, var(--qa-ink) 14%, transparent);
+  /* The host page can recolor the primary button. */
+  --qa-primary: var(--qa-accent, var(--qa-ink));
+  --qa-on-primary: var(--qa-on-accent, var(--qa-surface));
+
+  /* Type: two sizes on 4px line heights, weights 400 and 600. */
+  --qa-font: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --qa-font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --qa-text: 13px;
+  --qa-leading: 20px;
+  --qa-text-sm: 11px;
+  --qa-leading-sm: 16px;
+
+  /* Space, radius and control height. */
+  --qa-space-xs: 4px;
+  --qa-space-sm: 8px;
+  --qa-space-md: 12px;
+  --qa-space-lg: 16px;
+  --qa-radius-sm: 12px;
+  --qa-radius: 16px;
+  --qa-radius-pill: 999px;
+  --qa-control: 36px;
+  --qa-control-lg: 44px;
+
+  /* Constants: edge and focus-ring width, wash and overlay strength, the disabled look, the editor behind an open popover, the tallest a panel grows on a phone. */
+  --qa-border: 1px;
+  --qa-ring: 2px;
+  --qa-tint: 8%;
+  --qa-shade: 24%;
+  --qa-disabled: 0.48;
+  --qa-dimmed: 0.36;
+  --qa-panel-max: 48dvh;
+
+  --rail-edge: var(--qa-space-lg);
+  --qa-column: min(336px, calc(100vw - var(--rail-edge) * 2));
+  --rail-bottom: max(84px, env(safe-area-inset-bottom, 0px));
+  /* The rail is one large control plus its padding and border; the tray sits one small step above it. */
+  --rail-tray-bottom: calc(var(--rail-bottom) + var(--qa-control-lg) + var(--qa-space-xs) * 2 + var(--qa-border) * 2 + var(--qa-space-sm));
+  all: initial;
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  pointer-events: none;
+  color-scheme: light;
+  color: var(--qa-ink);
+  font: 400 var(--qa-text) / var(--qa-leading) var(--qa-font);
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+:where(.widget) {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+  button,
+  input,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
+  button,
+  .buttonLike {
+    touch-action: manipulation;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--qa-space-sm);
+    min-height: var(--qa-control);
+    padding: var(--qa-space-xs) var(--qa-space-md);
+    border: var(--qa-border) solid var(--qa-line);
+    border-radius: var(--qa-radius-pill);
+    background: var(--qa-surface);
+    cursor: pointer;
+    font-weight: 600;
+  }
+  button:hover:not(:disabled),
+  .buttonLike:hover {
+    background: var(--qa-fill);
+  }
+  button:disabled {
+    opacity: var(--qa-disabled);
+    cursor: default;
+  }
+  button:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible,
+  .buttonLike:focus-within {
+    outline: var(--qa-ring) solid var(--qa-select);
+    outline-offset: var(--qa-ring);
+  }
+  p,
+  h2,
+  ol {
+    margin: 0;
+  }
+  h2 {
+    font-size: inherit;
+    font-weight: 600;
+  }
+  svg {
+    flex-shrink: 0;
+  }
+  .primary {
+    background: var(--qa-primary);
+    color: var(--qa-on-primary);
+    border-color: var(--qa-primary);
+  }
+  .primary:hover:not(:disabled) {
+    background: color-mix(in oklab, var(--qa-surface) var(--qa-tint), var(--qa-primary));
+  }
+  .iconButton {
+    padding: var(--qa-space-sm);
+    min-width: var(--qa-control);
+    border: 0;
+    background: transparent;
+  }
+  button > kbd {
+    display: inline-grid;
+    place-items: center;
+    box-sizing: border-box;
+    min-width: 20px;
+    height: 20px;
+    padding-inline: 5px;
+    padding-block-end: 2px;
+    border-radius: 6px;
+    background: color-mix(in srgb, currentColor 9%, transparent);
+    color: inherit;
+    font: 600 var(--qa-text-sm) / 1 var(--qa-font);
+  }
+  .primary > kbd {
+    background: color-mix(in srgb, currentColor 17%, transparent);
+  }
+  @media (pointer: coarse) {
+    [aria-keyshortcuts="Escape"] > kbd {
+      display: none;
+    }
+  }
+  .launcher {
+    position: fixed;
+    right: var(--rail-edge);
+    bottom: var(--rail-bottom);
+    width: fit-content;
+    min-height: var(--qa-control-lg);
+    pointer-events: auto;
+    box-shadow: var(--qa-shadow);
+  }
+  .launcherCount {
+    display: inline-grid;
+    place-items: center;
+    min-width: 20px;
+    height: 20px;
+    padding-inline: var(--qa-space-xs);
+    border-radius: var(--qa-radius-pill);
+    background: color-mix(in srgb, currentColor var(--qa-shade), transparent);
+    font-size: var(--qa-text-sm);
+    line-height: var(--qa-leading-sm);
+    font-variant-numeric: tabular-nums;
+  }
+  .launcherName {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 180px;
+  }
+  .launcher img {
+    width: 16px;
+    height: 16px;
+    object-fit: contain;
+    flex-shrink: 0;
+  }
+  .priority_high {
+    --priority: var(--qa-danger);
+  }
+  .priority_medium {
+    --priority: var(--qa-warning);
+  }
+  .priority_low {
+    --priority: var(--qa-ok);
+  }
+  label {
+    display: block;
+    font-weight: 600;
+    margin: var(--qa-space-sm) 0;
+  }
+  .panelStatus {
+    padding: var(--qa-space-sm) var(--qa-space-lg);
+    border-top: var(--qa-border) solid var(--qa-line);
+    background: var(--qa-ok-fill);
+    color: var(--qa-ok);
+    flex-shrink: 0;
+    overflow-wrap: anywhere;
+    max-height: 140px;
+    overflow: auto;
+  }
+  .panelStatus.hasError {
+    background: color-mix(in oklab, var(--qa-danger) var(--qa-tint), var(--qa-surface));
+    color: var(--qa-danger);
+  }
+  @media (max-width: 480px) {
+    button {
+      min-height: var(--qa-control-lg);
+    }
+    /* iOS zooms the page when a focused field is under 16px. */
+    input,
+    textarea {
+      font-size: 16px;
+      line-height: 24px;
+    }
+  }
+  @media (pointer: coarse) {
+    button,
+    .buttonLike,
+    .iconButton {
+      min-height: var(--qa-control-lg);
+      min-width: var(--qa-control-lg);
+    }
+  }
+
+  :global(.lucide) {
+    stroke-width: 1.5;
+  }
+  .undoRemove {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: var(--qa-space-sm);
+  }
+  @media (max-width: 480px) {
+    @at-root :host {
+      --rail-edge: var(--qa-space-md);
+      --rail-bottom: max(var(--qa-space-md), env(safe-area-inset-bottom, 0px));
+    }
+  }
+  /* One pressed look for a control that is switched on or reports itself expanded. */
+  button[aria-expanded="true"] {
+    background: var(--qa-fill);
+    color: var(--qa-ink);
+    border-color: var(--qa-line);
+  }
+  .railStatus {
+    position: fixed;
+    right: var(--rail-edge);
+    bottom: var(--rail-tray-bottom);
+    width: var(--qa-column);
+    border: var(--qa-border) solid var(--qa-line);
+    border-radius: var(--qa-radius);
+    background: var(--qa-surface);
+    box-shadow: var(--qa-shadow);
+  }
+  .railStatus .undoRemove {
+    gap: var(--qa-space-md);
+    margin: 0;
+    padding: var(--qa-space-xs) var(--qa-space-xs) var(--qa-space-xs) var(--qa-space-lg);
+    pointer-events: auto;
+  }
+  .railStatus .panelStatus {
+    padding: var(--qa-space-md) var(--qa-space-lg);
+    border-radius: inherit;
+  }
+  .railStatus .panelStatus:first-child {
+    border-top: 0;
+  }
+  @media (max-height: 420px) {
+    @at-root :host {
+      --rail-bottom: max(var(--qa-space-md), env(safe-area-inset-bottom, 0px));
+    }
+  }
+}

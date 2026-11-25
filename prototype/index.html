@@ -35,12 +35,12 @@
     <main>
       <header>
         <h1>Review sandbox</h1>
-        <p id="intro-hint">Try comments, markup, and Gap. Submit QA when you're done.</p>
+        <p id="intro-hint">Add a comment, then choose Copy JSON.</p>
       </header>
       <section id="intro" aria-labelledby="intro-title">
         <h2 id="intro-title">A little room to experiment</h2>
         <p>Select this heading or paragraph to leave a note. Resize the page to try the different breakpoints.</p>
-        <p>This second paragraph gives you another edge to measure and more text to mark up.</p>
+        <p>This second paragraph gives you more text to mark up.</p>
       </section>
       <div class="cards">
         <article id="first" aria-labelledby="first-title">
@@ -49,7 +49,7 @@
         </article>
         <article id="second" aria-labelledby="second-title">
           <h2 id="second-title">Second block</h2>
-          <p id="second-hint">Use Gap to select both cards. Add a comment to save the measurement.</p>
+          <p id="second-hint">Select this card to leave a comment.</p>
         </article>
       </div>
       <label for="sample">Sample input
@@ -57,26 +57,6 @@
       </label>
     </main>
     <div id="qa-demo"></div>
-    <script type="module">
-      import { createElement } from "react";
-      import { createRoot } from "react-dom/client";
-      import { QAStudio } from "/src/widget/index.tsx";
-      const params = new URLSearchParams(location.search);
-      const project = params.get("qaProject");
-      if (params.get("extension") === "1") {
-        document.getElementById("intro-hint").textContent = "Open QA Studio from Chrome to leave feedback on this page.";
-        document.getElementById("second-hint").textContent = "Try measuring the gap between these cards.";
-      } else {
-        createRoot(document.getElementById("qa-demo")).render(createElement(QAStudio, {
-          studio: project ? {
-            url: params.get("studio") || location.origin,
-            project,
-            protected: params.get("protected") === "1",
-            submitUrl: params.get("submit") || undefined,
-            authenticatedSubmitUrl: params.get("authenticatedSubmit") || undefined,
-          } : undefined,
-        }));
-      }
-    </script>
+    <script type="module" src="/src/widget/standalone.ts"></script>
   </body>
 </html>

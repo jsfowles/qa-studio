@@ -44,7 +44,6 @@ try {
           value: {
             writeText: async (text) => {
               if (window.qaCopyFail) throw new Error("Clipboard blocked");
-              if (window.qaHoldCopy) await new Promise(done => { window.qaReleaseCopy = done; });
               window.qaCopy = text;
             },
           },
@@ -57,54 +56,80 @@ try {
       const panel = page.getByRole("complementary", { name: "QA Studio" });
       const rail = panel.getByRole("toolbar", { name: "QA Studio toolbar" });
       const drafts = panel.getByRole("region", { name: "Drafts", exact: true });
+      const draftItems = panel.locator("#qa-drafts-panel ol > li");
       const more = panel.getByRole("group", { name: "More tools", exact: true });
       const moreButton = rail.getByRole("button", { name: "More tools", exact: true });
       async function openDrafts(surface = panel) {
         const button = surface.getByRole("button", { name: /^Drafts/ });
         if (await button.getAttribute("aria-expanded") !== "true") await button.click();
       }
-      async function openArchive() {
-        await moreButton.click();
-        await more.getByRole("button", { name: "Submitted rounds", exact: true }).click();
-      }
       const draftsButton = rail.getByRole("button", { name: /^Drafts/ });
       const gapButton = rail.getByRole("button", { name: "Measure gap", exact: true });
-      async function measureGap() {
-        await gapButton.click();
-      }
-      async function archiveCount(surface) {
-        return surface.evaluate(() => {
-          const key = Object.keys(localStorage).find((item) => item.startsWith("qa-studio:rounds:"));
-          return key ? JSON.parse(localStorage.getItem(key)).length : 0;
-        });
-      }
       await expect(rail).toBeVisible();
-      await expect(gapButton).toBeVisible();
+      await expect(gapButton).toHaveCount(0);
+      const commentButton = rail.getByRole("button", { name: "Comment", exact: true });
+      await expect(commentButton).toHaveAttribute("aria-keyshortcuts", "C");
+      const shortcutHint = commentButton.locator("kbd");
+      await expect(shortcutHint).toBeVisible();
+      await expect(shortcutHint).toHaveText("C");
+      await commentButton.focus();
+      await page.keyboard.press("ArrowRight");
+      await expect(moreButton).toBeFocused();
       await expect(draftsButton).toHaveCount(0);
       await expect(drafts).toBeHidden();
-      const submit = rail.getByRole("button", { name: "Submit QA", exact: true });
-      await expect(submit).toHaveCount(0);
+      const copy = drafts.getByRole("button", { name: "Copy JSON", exact: true });
+      await expect(copy).toHaveCount(0);
       await moreButton.focus();
       await page.keyboard.press("Enter");
       await expect(more.getByRole("button", { name: "Hide pins", exact: true })).toBeFocused();
       await page.keyboard.press("Escape");
       await expect(moreButton).toBeFocused();
-      async function previewJson() {
-        await page.evaluate(() => { window.qaCopyFail = true; });
-        await panel.getByRole("button", { name: "Submit QA", exact: true }).click();
-        await expect(panel.locator("#qa-json")).toBeVisible();
-        const file = JSON.parse(await panel.locator("#qa-json").inputValue());
-        await panel.getByRole("button", { name: "Cancel submission", exact: true }).click();
-        await page.evaluate(() => { window.qaCopyFail = false; });
-        return file;
-      }
+      await page.keyboard.press("Alt+Shift+Q");
+      await expect(page.getByRole("button", { name: "Open QA Studio" })).toBeFocused();
+      await page.keyboard.press("c");
+      await expect(page.getByRole("button", { name: "Open QA Studio" })).toBeFocused();
+      await page.keyboard.press("Alt+Shift+Q");
+      await expect(moreButton).toBeFocused();
+      const copyExport = async () => {
+        await openDrafts();
+        await copy.click();
+        await expect(drafts.getByRole("status")).toHaveText("JSON copied.");
+        return page.evaluate(() => JSON.parse(window.qaCopy));
+      };
 
       await expect(
         panel.getByRole("button", { name: "Spacing", exact: true })
       ).toHaveCount(0);
-      await panel.getByRole("button", { name: "Comment", exact: true }).click();
+      await page.evaluate(() => {
+        const input = document.createElement("input");
+        input.id = "shortcut-input";
+        const editor = document.createElement("div");
+        editor.id = "shortcut-editor";
+        editor.contentEditable = "true";
+        document.body.prepend(input, editor);
+      });
+      const hostInput = page.locator("#shortcut-input");
+      const hostEditor = page.locator("#shortcut-editor");
+      await hostInput.press("c");
+      await expect(hostInput).toHaveValue("c");
+      await hostEditor.press("c");
+      await expect(hostEditor).toHaveText("c");
+      await page.evaluate(() => {
+        document.getElementById("shortcut-input").remove();
+        document.getElementById("shortcut-editor").remove();
+      });
+      await page.keyboard.press("Control+c");
+      await expect(panel.getByRole("button", { name: "Comment", exact: true })).toBeVisible();
+      await page.keyboard.press("c");
+      await expect(panel.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
       await page.locator("#first").click({ position: { x: 100, y: 90 } });
       await expect(panel.getByRole("heading", { name: "Add comment", exact: true })).toBeVisible();
+      const editingRail = panel.locator('[role="toolbar"]');
+      await expect(editingRail).toBeVisible();
+      await expect(editingRail).toHaveAttribute("inert", "");
+      const editorBox = await panel.locator("#qa-comment-panel").boundingBox();
+      const railBox = await editingRail.boundingBox();
+      expect(railBox.y - (editorBox.y + editorBox.height)).toBeGreaterThan(0);
       await expect(panel.getByRole("button", { name: "Back", exact: true })).toHaveCount(0);
       await expect(panel.getByRole("button", { name: "Reselect", exact: true })).toBeVisible();
       await panel
@@ -120,7 +145,7 @@ try {
       await expect(mobileChoice).toHaveText("");
       await expect(from).toHaveValue("");
       await expect(to).toHaveValue("");
-      const [appliesTo, widthRange] = await panel.locator(".scope-fields fieldset").evaluateAll(
+      const [appliesTo, widthRange] = await panel.locator("#qa-scope fieldset").evaluateAll(
         (fields) => fields.map((field) => field.getBoundingClientRect().toJSON())
       );
       expect(Math.abs(widthRange.top - appliesTo.top)).toBeLessThan(0.5);
@@ -145,7 +170,7 @@ try {
       await page.mouse.down();
       await page.mouse.move(box.x + 200, box.y + 60);
       await page.mouse.up();
-      const arrow = page.locator(".page-layer [data-mark] polyline").first();
+      const arrow = page.locator("[data-qa-overlay] [data-mark] polyline").first();
       const first = points(await arrow.getAttribute("points"));
       await page.setViewportSize({ width: 1700, height: 1000 });
       await expect
@@ -177,31 +202,37 @@ try {
       await page.keyboard.up("Shift");
       const line = points(
         await page
-          .locator(".page-layer [data-mark]")
+          .locator("[data-qa-overlay] [data-mark]")
           .nth(1)
           .locator("polyline")
           .getAttribute("points")
       );
       expect(Math.abs(line[0][1] - line[1][1])).toBeLessThan(0.1);
-      await panel.getByRole("button", { name: "Circle", exact: true }).click();
-      await page.keyboard.down("Shift");
-      await page.mouse.move(current.x + 300, current.y + 30);
-      await page.mouse.down();
+      for (const name of ["Draw", "Circle"]) {
+        await expect(panel.getByRole("button", { name, exact: true })).toHaveCount(0);
+      }
+      await panel.getByRole("button", { name: "Rectangle", exact: true }).click();
       await page.mouse.move(current.x + 360, current.y + 75);
-      await page.mouse.up();
+      await page.mouse.down();
+      await page.mouse.move(current.x + 300, current.y + 30);
+      const rectangle = page.locator("[data-qa-overlay] [data-mark] rect");
+      await expect(rectangle).toHaveAttribute("width", "60");
+      await expect(rectangle).toHaveAttribute("height", "45");
+      await page.keyboard.down("Shift");
+      await expect(rectangle).toHaveAttribute("height", "60");
       await page.keyboard.up("Shift");
-      const circle = page.locator(".page-layer ellipse");
-      expect(await circle.getAttribute("rx")).toBe(
-        await circle.getAttribute("ry")
-      );
+      await expect(rectangle).toHaveAttribute("height", "45");
+      await page.mouse.up();
+      await expect(rectangle).toHaveAttribute("width", "60");
+      await expect(rectangle).toHaveAttribute("height", "45");
       await expect(
         panel.getByRole("button", { name: "Measure", exact: true })
       ).toHaveCount(0);
       const attach = panel.getByRole("button", { name: "Attach", exact: true });
       const attachments = panel.getByRole("group", { name: "Attachments", exact: true });
-      const composerFields = panel.locator(".scope-fields");
+      const composerFields = panel.locator("#qa-scope");
       await expect(attachments).toBeHidden();
-      await expect.poll(() => panel.locator(".panel-edit").evaluate(
+      await expect.poll(() => panel.locator("#qa-comment-panel").evaluate(
         (node) => node.getAnimations().length
       )).toBe(0);
       const scopeBeforeAttach = await composerFields.boundingBox();
@@ -212,17 +243,25 @@ try {
       await expect(composerFields).toHaveCSS("opacity", "0.36");
       await expect(composerFields).toHaveCSS("filter", "none");
       await expect(attachments).toHaveCSS("filter", "none");
+      await expect(attachments.locator('input[type="file"]')).toHaveCount(1);
+      await page.keyboard.down("Escape");
+      await expect(attachments).toBeHidden();
+      await expect(attach).toBeFocused();
+      await page.keyboard.down("Escape");
+      await expect(panel.getByRole("heading", { name: "Add comment" })).toBeVisible();
+      await page.keyboard.up("Escape");
+      await attach.click();
       await panel
         .getByRole("button", { name: "Capture element", exact: true })
         .click();
       const capture = panel.getByRole("img", { name: "Captured element and markup", exact: true });
       await expect(capture).toBeVisible({ timeout: 20000 });
       await expect(attachments).toBeHidden();
-      await expect(panel.locator(".image-preview")).toBeFocused();
-      const attachmentStatus = panel.locator(".panel-status").filter({ hasText: "Image attached" });
+      await expect(panel.locator("#qa-image-preview")).toBeFocused();
+      const attachmentStatus = panel.locator('footer:has(> [role="status"])').filter({ hasText: "Image attached" });
       await expect(attachmentStatus).toHaveCSS("opacity", "1");
       await expect(capture.locator("[data-mark]")).toHaveCount(3);
-      await expect(capture.locator("[data-mark] ellipse")).toHaveCount(1);
+      await expect(capture.locator("[data-mark] rect")).toHaveCount(1);
       await expect(capture.locator("[data-mark] polyline")).toHaveCount(3);
       await expect(capture).toBeInViewport({ ratio: 1 });
       const captured = await capture.locator("image").getAttribute("href");
@@ -233,7 +272,7 @@ try {
       );
       await attach.click();
       await expect(attachments).toBeVisible();
-      await panel.locator('input[type="file"]').setInputFiles({
+      await panel.getByRole("button", { name: "Upload image", exact: true }).setInputFiles({
         name: "reference.png",
         mimeType: "image/png",
         buffer: png,
@@ -244,10 +283,21 @@ try {
       await panel
         .getByLabel("Recording link", { exact: true })
         .fill("https://example.com/recording");
-      await panel.getByRole("button", { name: "Save comment", exact: true }).click();
+      await page.keyboard.press("Control+Enter");
+      await expect(attachments).toBeVisible();
+      await page.keyboard.press("Escape");
+      const comment = panel.locator("#qa-comment");
+      const commentText = await comment.inputValue();
+      await comment.evaluate((field) => {
+        field.setSelectionRange(field.value.length, field.value.length);
+      });
+      await comment.press("Enter");
+      await expect(comment).toHaveValue(commentText + "\n");
+      await comment.fill(commentText);
+      await comment.press("Control+Enter");
       await expect(drafts).toBeHidden();
       await openDrafts();
-      await expect(panel.locator(".draft-list > li")).toHaveCount(1);
+      await expect(draftItems).toHaveCount(1);
       await expect(panel.getByRole("button", { name: /^Remove/ })).toHaveCount(
         0
       );
@@ -255,20 +305,61 @@ try {
       await panel
         .getByRole("button", { name: "Remove comment", exact: true })
         .click();
-      await expect(panel.locator(".draft-list > li")).toHaveCount(0);
+      await expect(draftItems).toHaveCount(0);
       await panel.getByRole("button", { name: "Undo", exact: true }).click();
-      await expect(panel.locator(".draft-list > li")).toHaveCount(1);
-      await measureGap();
-      await page.locator("#first").click({ position: { x: 100, y: 90 } });
+      await expect(draftItems).toHaveCount(1);
+      await commentButton.click();
       await page.locator("#second").click({ position: { x: 100, y: 90 } });
-      const bar = page.getByRole("group", { name: "Gap controls" });
-      await expect(bar).toContainText("Vertical: 40px");
-      await bar.getByRole("button", { name: "Comment", exact: true }).click();
-      await panel.locator("#qa-comment").fill("Reduce this gap.");
+      await panel.locator("#qa-comment").fill("Adjust the second card.");
       await panel.getByRole("button", { name: "Save comment", exact: true }).click();
-      await expect(panel.locator(".draft-list > li")).toHaveCount(2);
-      const file = await previewJson();
-      await expect(panel.locator(".draft-list > li")).toHaveCount(2);
+      await expect(draftItems).toHaveCount(2);
+
+      // Reproduce drafts saved before the capture and drawing changes.
+      await page.evaluate(() => {
+        const key = Object.keys(localStorage).find((name) => name.startsWith("qa-studio:file:"));
+        const saved = JSON.parse(localStorage.getItem(key));
+        const [first, second] = saved.drafts.map(({ capture }) => capture);
+        saved.drafts[0].screenshotNote = "Uploaded reference image.";
+        saved.drafts[0].imageFrame = { rect: first.rect, viewport: first.viewport };
+        Object.assign(second, {
+          styles: { display: "block" },
+          parent: { element: "main", selector: "main", styles: { display: "grid" } },
+          pseudos: [{ name: "::before", styles: { display: "inline" } }],
+        });
+        const x = first.rect.x + first.rect.width / 2;
+        const measurement = {
+          id: crypto.randomUUID(),
+          kind: "measure",
+          color: "amber",
+          label: "40px vertical gap",
+          points: [{ x, y: first.rect.y + first.rect.height }, { x, y: second.rect.y }],
+          anchors: [first, second].map(({ selector, rect }) => ({ selector, rect })),
+          frame: second.viewport,
+        };
+        saved.drafts[0].videoFile = {
+          id: crypto.randomUUID(),
+          name: "old-recording.mp4",
+          size: 1024,
+          type: "video/mp4",
+        };
+        saved.drafts[0].marks.push(measurement);
+        const rectangle = saved.drafts[0].marks.find((mark) => mark.kind === "rectangle");
+        for (const kind of ["square", "circle", "draw"]) {
+          saved.drafts[0].marks.push({ ...rectangle, id: crypto.randomUUID(), kind });
+        }
+        saved.drafts[1].marks.push({ ...measurement, id: crypto.randomUUID() });
+        localStorage.setItem(key, JSON.stringify(saved));
+      });
+      await page.reload();
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await expect(page.getByRole("button", { name: /^Comment \d+,/ })).toHaveCount(2);
+      await page.getByRole("button", { name: /Comment 2, .*Adjust the second card/ }).click();
+      await expect(panel.locator("#qa-comment")).toBeFocused();
+      await expect(panel.locator("#qa-comment")).toHaveValue("Adjust the second card.");
+      await expect(page.locator("[data-qa-overlay] [data-mark]")).toHaveCount(0);
+      await panel.getByRole("button", { name: "Cancel", exact: true }).click();
+      const file = await copyExport();
+      await expect(draftItems).toHaveCount(2);
       const item = file.batch.annotations.find((a) => a.video);
       expect(item.targets).toEqual({
         breakpoints: ["tablet", "desktop", "mobile"],
@@ -277,23 +368,46 @@ try {
       });
       expect(item.capture.viewport.width).toBe(1284);
       expect(item.video).toBe("https://example.com/recording");
-      expect(item.screenshotNote).toBe("Uploaded reference image.");
+      expect(item).not.toHaveProperty("videoFile");
+      expect(file.prompt).toContain("Recording: https://example.com/recording");
+      expect(file.prompt).not.toContain("old-recording.mp4");
+      expect(item).not.toHaveProperty("screenshotNote");
+      expect(item.imageFrame).toEqual({ rect: item.capture.rect });
       expect(item.imageType).toBe("upload");
       expect(item.marks.map((m) => m.kind)).toEqual([
         "arrow",
         "line",
+        "rectangle",
+        "square",
         "circle",
+        "draw",
       ]);
+      const [start, end] = item.marks.find((mark) => mark.kind === "rectangle").points;
+      expect([Math.abs(end.x - start.x), Math.abs(end.y - start.y)]).toEqual([60, 45]);
+      expect(file.prompt).toContain("Markup: rectangle");
       expect(item.marks.every((m) => m.anchors?.length)).toBe(true);
-      const gap = file.batch.annotations.find(
-        (a) => a.comment === "Reduce this gap."
-      ).marks[0];
-      expect(gap.label).toContain("40px");
-      expect(gap.anchors.map((a) => a.selector)).toEqual(["#first", "#second"]);
+      const restored = file.batch.annotations.find(
+        (a) => a.comment === "Adjust the second card."
+      );
+      expect(restored.capture.selector).toBe("#second");
+      expect(restored.capture.viewport.width).toBe(1284);
+      for (const capture of [item.capture, restored.capture]) {
+        for (const key of ["styles", "parent", "pseudos"]) {
+          expect(capture).not.toHaveProperty(key);
+        }
+      }
+      expect(restored.marks).toEqual([]);
+      expect(file.prompt).not.toContain("Markup: measure");
       await panel
         .getByRole("button", { name: "Edit", exact: true })
         .first()
         .click();
+      const restoredBoxes = page.locator("[data-qa-overlay] [data-mark] rect");
+      await expect(restoredBoxes).toHaveCount(2);
+      await expect(restoredBoxes.nth(0)).toHaveAttribute("width", "60");
+      await expect(restoredBoxes.nth(1)).toHaveAttribute("width", "45");
+      await expect(page.locator("[data-qa-overlay] [data-mark] ellipse")).toHaveCount(1);
+      await expect(page.locator("[data-qa-overlay] [data-mark] polyline")).toHaveCount(4);
       await page.evaluate(() => {
         window.qaSet = Storage.prototype.setItem;
         Storage.prototype.setItem = function (key, value) {
@@ -312,15 +426,15 @@ try {
         Storage.prototype.setItem = window.qaSet;
       });
       await panel.getByRole("button", { name: "Cancel", exact: true }).click();
-      await expect(panel.locator(".draft-list > li")).toHaveCount(2);
-      await expect(page.locator(".pin")).toHaveCount(2);
+      await expect(draftItems).toHaveCount(2);
+      await expect(page.getByRole("button", { name: /^Comment \d+,/ })).toHaveCount(2);
       await moreButton.click();
       await more.getByRole("button", { name: "Hide pins", exact: true }).click();
-      await expect(page.locator(".pin")).toHaveCount(0);
-      await expect(panel.locator(".draft-list > li")).toHaveCount(2);
+      await expect(page.getByRole("button", { name: /^Comment \d+,/ })).toHaveCount(0);
+      await expect(draftItems).toHaveCount(2);
       await page.reload();
       await expect(rail).toBeVisible();
-      await expect(page.locator(".pin")).toHaveCount(0);
+      await expect(page.getByRole("button", { name: /^Comment \d+,/ })).toHaveCount(0);
       await moreButton.click();
       await more.getByRole("button", { name: "Show pins", exact: true }).click();
       await expect(
@@ -328,41 +442,45 @@ try {
       ).toHaveCount(0);
       await expect(panel.locator("#qa-import, #qa-import-file")).toHaveCount(0);
       await page.setViewportSize({ width: 390, height: 844 });
-      await expect(page.locator(".pin")).toHaveCount(1);
+      // Keep the first target in view if the browser restored a scroll position on reload.
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await expect(page.getByRole("button", { name: /^Comment \d+,/ })).toHaveCount(1);
       await page.setViewportSize({ width: 340, height: 844 });
-      await expect(page.locator(".pin")).toHaveCount(0);
+      await expect(page.getByRole("button", { name: /^Comment \d+,/ })).toHaveCount(0);
       const mobile = await browser.newPage({
         viewport: { width: 390, height: 844 },
         isMobile: true,
         hasTouch: true,
       });
       await mobile.goto(url);
-      await expect(mobile.locator(".panel")).toHaveCount(0);
+      await expect(mobile.getByRole("complementary")).toHaveCount(0);
       await mobile
         .getByRole("button", { name: "Open QA Studio", exact: true })
         .click();
       const small = mobile.getByRole("complementary", { name: "QA Studio" });
       await expect(small.getByRole("toolbar")).toBeVisible();
       await expect(small.getByRole("region", { name: "Drafts", exact: true })).toBeHidden();
-      await small.getByRole("button", { name: "Comment", exact: true }).click();
+      const mobileComment = small.getByRole("button", { name: "Comment", exact: true });
+      await expect(mobileComment.locator("kbd")).toBeHidden();
+      await mobileComment.click();
       await mobile.locator("#first").click({ position: { x: 100, y: 90 } });
       await small.locator("#qa-comment").fill("Mobile review");
-      expect((await small.locator(".panel-edit").boundingBox()).height).toBeLessThanOrEqual(406);
+      expect((await small.locator("#qa-comment-panel").boundingBox()).height).toBeLessThanOrEqual(406);
       await mobile.screenshot({ path: join(out, `mobile-${engine}.png`) });
-      await expect(mobile.locator(".panel .import-tools")).toHaveCount(0);
+      await expect(small.locator("#qa-import, #qa-import-file")).toHaveCount(0);
       for (const width of [320, 768]) {
         await mobile.setViewportSize({ width, height: 900 });
         const controls = small.locator(
-          ".markup-tools button, .device-choices button, .width-fields input"
+          '[aria-label="Markup and attachments"] button, #qa-scope button, #qa-scope input'
         );
         const boxes = await controls.evaluateAll((nodes) =>
           nodes.map((node) => {
             const { width, height, left, right } = node.getBoundingClientRect();
-            const body = node.closest(".panel-body").getBoundingClientRect();
+            const body = node.closest("#qa-comment-form").parentElement.getBoundingClientRect();
             return { width, height, left, right, bodyLeft: body.left, bodyRight: body.right };
           })
         );
-        expect(boxes).toHaveLength(11);
+        expect(boxes).toHaveLength(10);
         expect(boxes.every((box) =>
           box.width >= 44 && box.height >= 44 &&
           box.left >= box.bodyLeft && box.right <= box.bodyRight
@@ -370,276 +488,119 @@ try {
       }
       await mobile.close();
       await page.setViewportSize({ width: 1284, height: 1000 });
-      for (const width of [1284,390]) {
-        await page.setViewportSize({width,height:1000});
-        for (const exact of [false,true]) {
-          await measureGap();
-          if(exact)await page.keyboard.down("Alt");
-          await page.locator("#layout-text").hover();
-          const sel=exact?"#layout-text":"#layout-heading";
-          const h=await page.locator(sel).boundingBox();
-          expect(Number(await page.locator(".target-outline").getAttribute("height"))).toBeCloseTo(h.height,1);
-          await page.locator("#layout-text").click();
-          if(exact)await page.keyboard.up("Alt");
-          await page.locator("#layout-card").click({position:{x:10,y:10}});
-          const a=await page.locator(sel).boundingBox(),c=await page.locator("#layout-card").boundingBox();
-          const bar=page.getByRole("group",{name:"Gap controls"});
-          await expect(bar).toContainText(`Vertical: ${Math.round((c.y-a.y-a.height)*10)/10}px`);
-          await expect(bar.getByLabel("Gap targets")).toContainText(exact?"span#layout-text":"h2#layout-heading");
-          await bar.getByRole("button",{name:"Comment",exact:true}).click();
-          const note=`${exact?"Exact inline":"Layout heading"} gap at ${width}px`;
-          await panel.locator("#qa-comment").fill(note);
-          await panel.getByRole("button",{name:"Save comment",exact:true}).click();
-          const exported = await previewJson();
-          const item=exported.batch.annotations.find(a=>a.comment===note);
-          expect(item.capture.selector).toBe(sel);expect(item.marks[0].anchors.map(a=>a.selector)).toEqual([sel,"#layout-card"]);
+      for (const width of [1284, 390]) {
+        await page.setViewportSize({ width, height: 1000 });
+        for (const selector of ["#layout-text", "#partial-text", "#linked-text"]) {
+          await commentButton.click();
+          const target = page.locator(selector);
+          await target.hover();
+          const frame = await target.boundingBox();
+          expect(Number(await page.locator("[data-qa-outline]").getAttribute("height"))).toBeCloseTo(frame.height, 1);
+          await page.keyboard.press("Escape");
+          await expect(commentButton).toBeFocused();
         }
       }
-      for(const sel of ["#partial-text","#linked-text"]){
-        await measureGap();
-        await page.locator(sel).hover();const r=await page.locator(sel).boundingBox();
-        expect(Number(await page.locator(".target-outline").getAttribute("height"))).toBeCloseTo(r.height,1);
-        await page.getByRole("button",{name:"Close gap",exact:true}).click();
-      }
       await page.setViewportSize({ width: 1284, height: 1000 });
-      // A completed local submission closes a round, rather than exporting
-      // the same drafts repeatedly. Archive copy never creates another round.
-      await expect(panel.getByRole("button", { name: "Copy JSON", exact: true })).toHaveCount(0);
-      const draftKeys = await page.evaluate(() => Object.fromEntries(Object.keys(localStorage).filter(k=>k.startsWith("qa-studio:file:")).map(k=>[k,localStorage.getItem(k)])));
-      await panel.getByRole("button", { name: "Submit QA", exact: true }).click();
-      await expect(panel.locator(".draft-list > li")).toHaveCount(0);
-      expect(await page.evaluate(() => Object.fromEntries(Object.keys(localStorage).filter(k=>k.startsWith("qa-studio:file:")).map(k=>[k,localStorage.getItem(k)])))).toEqual(draftKeys);
-      const firstRound = await page.evaluate(() => JSON.parse(window.qaCopy));
-      expect(firstRound.batch.round).toBe(1);
-      expect(firstRound.batch.annotations.length).toBe(6);
-      await expect(draftsButton).toHaveCount(0);
-      await openArchive();
-      await panel.getByRole("button", { name: "Copy Round 1 JSON", exact: true }).click();
-      expect(await page.evaluate(() => JSON.parse(window.qaCopy))).toEqual(firstRound);
-      await panel.getByRole("button", { name: "Comment", exact: true }).click();
-      await page.locator("#first").click({ position: { x: 100, y: 90 } });
-      await panel.locator("#qa-comment").fill("Only in the second round");
-      await panel.getByRole("button", { name: "Save comment", exact: true }).click();
-      await openDrafts();
-      await panel.getByRole("button", { name: "Edit", exact: true }).click();
-      await panel.getByRole("button", { name: "Remove comment", exact: true }).click();
+      const storageBefore = await page.evaluate(() => ({ ...localStorage }));
+      const requests = [];
+      page.on("request", (request) => requests.push(request.url()));
+      const firstExport = await copyExport();
+      expect(firstExport.batch.annotations).toHaveLength(2);
+      await expect(rail.getByRole("button", { name: "Copy JSON", exact: true })).toHaveCount(0);
+      await expect(drafts.getByRole("textbox", { name: "JSON", exact: true })).toHaveCount(0);
+      expect(firstExport.prompt).toContain("## Comments");
+      expect(firstExport.prompt).toContain(firstExport.batch.annotations[0].comment);
+      expect(firstExport.prompt).toContain(firstExport.batch.annotations[0].capture.selector);
+      await expect(drafts.getByRole("status")).toHaveText("JSON copied.");
+      await expect(draftItems).toHaveCount(2);
+      expect(await page.evaluate(() => ({ ...localStorage }))).toEqual(storageBefore);
+      expect(requests).toEqual([]);
+
+      await page.evaluate(() => { window.qaCopyFail = true; });
+      await copy.click();
+      const exportView = panel.getByRole("region", { name: "JSON export", exact: true });
+      await expect(exportView.getByRole("alert")).toHaveText("Couldn’t copy automatically. Copy the selected text.");
       await expect(drafts).toBeHidden();
-      await expect(panel.getByRole("button", { name: "Copy Round 1 JSON", exact: true })).toBeHidden();
-      await expect(panel.getByRole("status")).toHaveText("Draft removed");
-      await expect(submit).toHaveCount(0);
-      const undo = panel.getByRole("button", { name: "Undo", exact: true });
-      await expect(undo).toBeFocused();
-      await openArchive();
-      await expect(panel.getByRole("button", { name: "Copy Round 1 JSON", exact: true })).toBeVisible();
-      await expect(undo).toBeHidden();
-      await expect(panel.getByRole("heading", { name: "Submitted rounds", exact: true })).toBeFocused();
-      await page.keyboard.press("Escape");
-      await expect(moreButton).toBeFocused();
-      await undo.click();
-      await expect(draftsButton).toHaveText("Drafts 1");
-      await expect(submit).toBeEnabled();
-      await openDrafts();
-      await expect(panel.getByRole("button", { name: "Copy Round 1 JSON", exact: true })).toBeHidden();
-      await panel.getByRole("button", { name: "Submit QA", exact: true }).click();
-      await expect(panel.locator(".draft-list > li")).toHaveCount(0);
-      const secondRound = await page.evaluate(() => JSON.parse(window.qaCopy));
-      expect(secondRound.batch.round).toBe(2);
-      expect(secondRound.batch.annotations.map(a => a.comment)).toEqual(["Only in the second round"]);
-      expect(secondRound.batch.id).not.toBe(firstRound.batch.id);
-      expect(secondRound.batch.annotations.every(a => !firstRound.batch.annotations.some(b => b.id === a.id))).toBe(true);
-      await page.reload();
-      await expect(drafts).toBeHidden();
-      await expect(draftsButton).toHaveCount(0);
-      await openArchive();
-      await expect(panel.getByRole("heading", { name: "Submitted rounds", exact: true })).toBeVisible();
-      await expect(panel.locator(".submitted-list > li")).toHaveCount(2);
-      await expect(panel.locator(".draft-list > li")).toHaveCount(0);
-      await expect(submit).toHaveCount(0);
-      // Archive failure keeps all drafts, even when the clipboard succeeded.
-      await panel.getByRole("button", { name: "Comment", exact: true }).click();
-      await page.locator("#first").click({ position: { x: 100, y: 90 } });
-      await panel.locator("#qa-comment").fill("Keep this if storage fails");
-      await panel.getByRole("button", { name: "Save comment", exact: true }).click();
-      await page.evaluate(() => {
-        window.qaStore = Storage.prototype.setItem;
-        Storage.prototype.setItem = function(k,v) {
-          if(k.startsWith("qa-studio:rounds:")) throw new DOMException("Full","QuotaExceededError");
-          return window.qaStore.call(this,k,v);
-        };
-      });
-      await panel.getByRole("button", { name: "Submit QA", exact: true }).click();
-      await expect(panel.getByRole("alert")).toContainText("The round could not be saved");
-      await expect(panel.locator(".draft-list > li")).toHaveCount(1);
-      await page.evaluate(() => { Storage.prototype.setItem = window.qaStore; });
-      // Clipboard failure offers explicit completion; cancelling keeps drafts.
-      const pending = await previewJson();
-      expect(pending.batch.round).toBe(3);
-      await expect(panel.locator(".draft-list > li")).toHaveCount(1);
-      // Both pages enter the same round. Concurrent submission is serialized.
+      const textbox = exportView.getByRole("textbox", { name: "JSON", exact: true });
+      await expect(textbox).toBeFocused();
+      const manual = await textbox.inputValue();
+      expect(JSON.parse(manual).batch.annotations).toEqual(firstExport.batch.annotations);
+      expect(await textbox.evaluate((field) => field.selectionEnd - field.selectionStart))
+        .toBe(manual.length);
+      await exportView.getByRole("button", { name: "Back to drafts" }).click();
+      await expect(drafts).toBeVisible();
+      await expect(draftItems).toHaveCount(2);
+      await expect(drafts.getByRole("textbox", { name: "JSON", exact: true })).toHaveCount(0);
+
+      await page.evaluate(() => { window.qaCopyFail = false; });
+      await moreButton.click();
+      await more.getByRole("button", { name: "View JSON", exact: true }).click();
+      await expect(textbox).toBeFocused();
+      const viewed = await textbox.inputValue();
+      await exportView.getByRole("button", { name: "Copy JSON", exact: true }).click();
+      await expect(exportView.getByRole("status")).toHaveText("JSON copied.");
+      expect(await page.evaluate(() => window.qaCopy)).toBe(viewed);
+      await exportView.getByRole("button", { name: "Back to drafts" }).click();
+
       const other = await ctx.newPage();
       await other.goto(url + "other/");
       const otherPanel = other.getByRole("complementary", { name: "QA Studio" });
       await otherPanel.getByRole("button", { name: "Comment", exact: true }).click();
       await other.locator("#first").click({ position: { x: 100, y: 90 } });
-      await otherPanel.locator("#qa-comment").fill("Another page, same round");
-      await otherPanel.evaluate(panel => {
-        const root = panel.getRootNode();
-        const observer = new MutationObserver(() => {
-          const button = root.querySelector("#qa-rail-submit:not([hidden]):enabled");
-          if (!button) return;
-          observer.disconnect();
-          requestAnimationFrame(() => {
-            const rect = button.getBoundingClientRect();
-            const hit = root.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
-            window.qaSubmitReady = rect.width >= 44 && getComputedStyle(button).opacity === "1" && button.contains(hit);
-          });
-        });
-        observer.observe(root, { subtree: true, childList: true, attributes: true });
-      });
+      await otherPanel.locator("#qa-comment").fill("Another page, same export");
       await otherPanel.getByRole("button", { name: "Save comment", exact: true }).click();
-      await Promise.all([
-        panel.getByRole("button", { name: "Submit QA", exact: true }).click(),
-        otherPanel.getByRole("button", { name: "Submit QA", exact: true }).click(),
-      ]);
-      await expect.poll(() => archiveCount(page)).toBe(3);
-      await expect.poll(() => other.evaluate(() => window.qaSubmitReady)).toBe(true);
-      await expect.poll(() => archiveCount(other)).toBe(3);
-      await expect(panel.locator(".draft-list > li")).toHaveCount(0);
-      await expect(otherPanel.locator(".draft-list > li")).toHaveCount(0);
-      const rounds = await page.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k=>k.startsWith("qa-studio:rounds:")))));
-      expect(rounds.map(r => r.batch.round)).toEqual([3,2,1]);
-      expect(rounds[0].batch.annotations.map(a=>a.comment).sort()).toEqual(["Another page, same round","Keep this if storage fails"]);
+      await expect(draftsButton).toHaveAccessibleName("Drafts 3");
+      const allPages = await copyExport();
+      expect(allPages.batch.annotations).toHaveLength(3);
+      expect(allPages.batch.annotations.some((item) => item.comment === "Another page, same export")).toBe(true);
       await other.close();
-      // Explicit manual completion closes the exact JSON shown on failure.
-      await panel.getByRole("button", { name: "Comment", exact: true }).click();
-      await page.locator("#first").click({ position: { x: 100, y: 90 } });
-      await panel.locator("#qa-comment").fill("Finish after manual copy");
-      await panel.getByRole("button", { name: "Save comment", exact: true }).click();
-      await page.evaluate(() => { window.qaCopyFail = true; });
-      await panel.getByRole("button", { name: "Submit QA", exact: true }).click();
-      await expect(panel.locator("#qa-json")).toBeVisible();
-      const manual = JSON.parse(await panel.locator("#qa-json").inputValue());
-      await panel.getByRole("button", { name: "Finish submission", exact: true }).click();
-      await expect(panel.locator(".draft-list > li")).toHaveCount(0);
-      expect(await page.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k=>k.startsWith("qa-studio:rounds:"))))[0])).toEqual(manual);
-      await page.evaluate(() => { window.qaCopyFail = false; });
-      // An edit saved by another tab during clipboard work stays in drafts.
-      await panel.getByRole("button", { name: "Comment", exact: true }).click();
-      await page.locator("#first").click({ position: { x: 100, y: 90 } });
-      await panel.locator("#qa-comment").fill("Snapshot sent in round five");
-      await panel.getByRole("button", { name: "Save comment", exact: true }).click();
-      const editor = await ctx.newPage();
-      await editor.goto(url);
-      const editorPanel = editor.getByRole("complementary", { name: "QA Studio" });
-      await openDrafts(editorPanel);
-      await editorPanel.getByRole("button", { name: "Edit", exact: true }).click();
-      await editorPanel.locator("#qa-comment").fill("Newer edit stays active");
-      await page.evaluate(() => { window.qaHoldCopy = true; });
-      await panel.getByRole("button", { name: "Submit QA", exact: true }).click();
-      await expect.poll(()=>page.evaluate(()=>typeof window.qaReleaseCopy)).toBe("function");
-      const submitting = rail.getByRole("button", { name: "Submitting…", exact: true });
-      await expect(submitting).toBeVisible();
-      await expect(submitting).toHaveAttribute("aria-busy", "true");
-      await editorPanel.getByRole("button", { name: "Save comment", exact: true }).click();
-      await page.evaluate(() => { window.qaHoldCopy = false; window.qaReleaseCopy(); });
-      await expect.poll(() => archiveCount(page)).toBe(5);
-      await expect(panel.locator(".draft-list > li")).toHaveCount(1);
-      await expect(panel.locator(".draft-list")).toContainText("Newer edit stays active");
-      const fifth = await page.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k=>k.startsWith("qa-studio:rounds:"))))[0]);
-      expect(fifth.batch.annotations.map(a=>a.comment)).toEqual(["Snapshot sent in round five"]);
-      await editor.close();
-      // Saving an open edit after another tab archives its original snapshot
-      // creates a next-round draft, without changing the submitted round.
+
+      await page.reload();
+      await expect(draftsButton).toHaveAccessibleName("Drafts 3");
+      await openDrafts();
       const late = await ctx.newPage();
       await late.goto(url);
       const latePanel = late.getByRole("complementary", { name: "QA Studio" });
       await openDrafts(latePanel);
-      await latePanel.getByRole("button", { name: "Edit", exact: true }).click();
-      await latePanel.locator("#qa-comment").fill("Edit saved after submission");
-      await panel.getByRole("button", { name: "Submit QA", exact: true }).click();
-      await expect.poll(() => archiveCount(page)).toBe(6);
-      await latePanel.getByRole("button", { name: "Save comment", exact: true }).click();
-      await expect(latePanel.locator(".draft-list")).toContainText("Edit saved after submission");
-      await expect(panel.locator(".draft-list")).toContainText("Edit saved after submission");
-      const sixth = await page.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k=>k.startsWith("qa-studio:rounds:"))))[0]);
-      expect(sixth.batch.annotations.map(a=>a.comment)).toEqual(["Newer edit stays active"]);
       // A genuine competing edit must still block replacement.
-      await latePanel.getByRole("button", { name: "Edit", exact: true }).click();
+      await latePanel.getByRole("button", { name: "Edit", exact: true }).first().click();
       await latePanel.locator("#qa-comment").fill("Keep this conflicting edit open");
       await openDrafts();
-      await panel.getByRole("button", { name: "Edit", exact: true }).click();
+      await panel.getByRole("button", { name: "Edit", exact: true }).first().click();
       await panel.locator("#qa-comment").fill("A different saved edit");
       await panel.getByRole("button", { name: "Save comment", exact: true }).click();
       await latePanel.getByRole("button", { name: "Save comment", exact: true }).click();
       await expect(latePanel.getByRole("alert")).toContainText("This comment changed in another tab");
       await expect(latePanel.locator("#qa-comment")).toHaveValue("Keep this conflicting edit open");
-      await expect(panel.locator(".draft-list")).toContainText("A different saved edit");
+      await expect(panel.locator("#qa-drafts-panel ol")).toContainText("A different saved edit");
       await late.close();
       await drafts.screenshot({ path: join(out, `panel-${engine}.png`) });
       await writeFile(
         join(out, `export-${engine}.json`),
         JSON.stringify(file, null, 2)
       );
-      // Hold the caller's completion after the archive callback has returned.
-      await page.evaluate(() => {
-        const locks = navigator.locks;
-        const request = locks.request;
-        locks.request = async (...args) => {
-          const result = await request.apply(locks, args);
-          await new Promise((resolve) => {
-            window.qaFinishArchive = () => {
-              locks.request = request;
-              resolve();
-            };
-          });
-          return result;
-        };
-      });
-      await rail.getByRole("button", { name: "Submit QA", exact: true }).click();
-      await expect.poll(() => page.evaluate(() => typeof window.qaFinishArchive)).toBe("function");
-      await expect(draftsButton).toHaveCount(0);
-      const nextTab = await ctx.newPage();
-      await nextTab.goto(url);
-      const nextPanel = nextTab.getByRole("complementary", { name: "QA Studio" });
-      await nextPanel.getByRole("button", { name: "Comment", exact: true }).click();
-      await nextTab.locator("#first").click({ position: { x: 100, y: 90 } });
-      await nextPanel.locator("#qa-comment").fill("Saved after archive completion");
-      await nextPanel.getByRole("button", { name: "Save comment", exact: true }).click();
-      await expect(rail.getByRole("button", { name: /^Drafts 1/ })).toBeVisible();
-      await page.evaluate(() => window.qaFinishArchive());
-      await openDrafts();
-      await expect(drafts).toContainText("Saved after archive completion");
-      await nextTab.close();
-
       expect(errors).toEqual([]);
       results.push({
         engine,
         pass: true,
         anchoredArrow: true,
-        lineAndCircle: true,
+        lineAndRectangle: true,
+        legacyDrawingsPreserved: true,
         scopesAndRange: true,
         captureAndUpload: true,
-        video: true,
+        recordingLinkAndOldDraft: true,
         removeUndo: true,
-        gap: true,
-        headingLayoutSelection: true,
+        gapToolRemoved: true,
+        retiredGapMarksDiscarded: true,
         exactInlineSelection: true,
         pinsToggle: true,
         importRemoved: true,
         failedDeletePreservesComment: true,
-        submitClearsDrafts: true,
-        separateRounds: true,
-        archiveCopyAndReload: true,
-        clipboardFailureKeepsDrafts: true,
-        archiveFailureKeepsDrafts: true,
-        crossPageConcurrentSubmit: true,
-        submitReadyOnFirstFrame: true,
-        submitDoesNotRewriteDraftRecords: true,
-        manualCompletion: true,
-        concurrentEditPreserved: true,
-        editAfterSubmissionPreserved: true,
+        copyKeepsDrafts: true,
+        clipboardFailure: true,
+        crossPageExport: true,
+        noNetworkOnCopy: true,
         competingEditRejected: true,
-        syncAfterArchive: true,
         compactMobile: true,
         errors,
       });
