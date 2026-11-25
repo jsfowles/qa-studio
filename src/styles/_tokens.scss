@@ -1,0 +1,48 @@
+@mixin design-tokens {
+  /* Color: navy ink, a pale mint and its deep teal for anything active or selected, green for confirmations, and green, amber, and red for priority. */
+  --qa-ink: #2e3a55;
+  --qa-muted: #5b6880;
+  --qa-line: #d1dde0;
+  --qa-fill: #e2eef0;
+  --qa-surface: #fff;
+  --qa-select: #0f4c5c;
+  --qa-ok: #24704e;
+  --qa-ok-fill: #eef7f1;
+  --qa-warning: #966411;
+  --qa-danger: #b5303d;
+  /* Mixed from the colors above. Field edges need 3:1 against the surface. */
+  --qa-line-strong: color-mix(in oklab, var(--qa-muted) 75%, var(--qa-surface));
+  --qa-shadow:
+    0 18px 44px -10px color-mix(in srgb, var(--qa-ink) 34%, transparent),
+    0 5px 14px color-mix(in srgb, var(--qa-ink) 14%, transparent);
+  /* Embedded hosts can override the primary button colors. */
+  --qa-primary: var(--qa-accent, var(--qa-ink));
+  --qa-on-primary: var(--qa-on-accent, var(--qa-surface));
+
+  /* Type: two sizes on 4px line heights, weights 400 and 600. */
+  --qa-font: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --qa-font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --qa-text: 13px;
+  --qa-leading: 20px;
+  --qa-text-sm: 11px;
+  --qa-leading-sm: 16px;
+
+  /* Space, radius and control height. */
+  --qa-space-xs: 4px;
+  --qa-space-sm: 8px;
+  --qa-space-md: 12px;
+  --qa-space-lg: 16px;
+  --qa-radius-sm: 12px;
+  --qa-radius: 16px;
+  --qa-radius-pill: 999px;
+  --qa-control: 36px;
+  --qa-control-lg: 44px;
+
+  /* Constants: edge and focus-ring width, tint strength, and disabled and dimmed appearances. */
+  --qa-border: 1px;
+  --qa-ring: 2px;
+  --qa-tint: 8%;
+  --qa-shade: 24%;
+  --qa-disabled: 0.48;
+  --qa-dimmed: 0.36;
+}

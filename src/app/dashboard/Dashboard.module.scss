@@ -1,0 +1,8 @@
+@use "../../styles/tokens";
+
+.dashboard {
+  @include tokens.design-tokens;
+
+  color: var(--qa-ink);
+  font-family: var(--qa-font);
+}
