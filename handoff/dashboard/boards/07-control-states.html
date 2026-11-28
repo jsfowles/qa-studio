@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Row and button states</title>
+</head>
+<body>
+<style>
+body{margin:0}
+</style>
+<div style="width: 1080px; height: 440px; box-sizing: border-box; display: grid; grid-template-columns: 120px repeat(4, minmax(0, 1fr)); align-items: center; gap: 28px 24px; padding: 40px; background: radial-gradient(700px 400px at 90% -10%, rgba(15, 76, 92, 0.16), rgba(15, 76, 92, 0) 70%), #eef5f6; color: #2e3a55; font: 400 13px/20px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; -webkit-font-smoothing: antialiased">
+<span></span>
+<span style="color: #5b6880">Rest</span>
+<span style="color: #5b6880">Hover</span>
+<span style="color: #5b6880">Keyboard focus</span>
+<span style="color: #5b6880">Disabled</span>
+
+<span style="color: #5b6880">Primary</span>
+<button type="button" style="display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 4px 16px; border: 0; border-radius: 999px; background: #2e3a55; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 10px 20px -8px rgba(46, 58, 85, 0.55); color: #ffffff; font: inherit; font-weight: 600; cursor: pointer">Copy prompt</button>
+<button type="button" style="display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 4px 16px; border: 0; border-radius: 999px; background: #3c4862; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 14px 24px -8px rgba(46, 58, 85, 0.6); color: #ffffff; font: inherit; font-weight: 600; cursor: pointer">Copy prompt</button>
+<button type="button" style="display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 4px 16px; border: 0; border-radius: 999px; background: #2e3a55; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 10px 20px -8px rgba(46, 58, 85, 0.55); outline: 2px solid #0f4c5c; outline-offset: 2px; color: #ffffff; font: inherit; font-weight: 600; cursor: pointer">Copy prompt</button>
+<button type="button" aria-disabled="true" style="display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 4px 16px; border: 0; border-radius: 999px; background: #2e3a55; color: #ffffff; font: inherit; font-weight: 600; opacity: 0.48; cursor: default">Copy prompt</button>
+
+<span style="color: #5b6880">Secondary</span>
+<button type="button" style="display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 4px 16px; border: 1px solid #ffffff; border-radius: 999px; background: rgba(255, 255, 255, 0.7); box-shadow: 0 4px 12px -6px rgba(46, 58, 85, 0.2); color: #2e3a55; font: inherit; font-weight: 600; cursor: pointer">Copy JSON</button>
+<button type="button" style="display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 4px 16px; border: 1px solid #ffffff; border-radius: 999px; background: #ffffff; box-shadow: 0 8px 16px -6px rgba(46, 58, 85, 0.28); color: #2e3a55; font: inherit; font-weight: 600; cursor: pointer">Copy JSON</button>
+<button type="button" style="display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 4px 16px; border: 1px solid #ffffff; border-radius: 999px; background: rgba(255, 255, 255, 0.7); box-shadow: 0 4px 12px -6px rgba(46, 58, 85, 0.2); outline: 2px solid #0f4c5c; outline-offset: 2px; color: #2e3a55; font: inherit; font-weight: 600; cursor: pointer">Copy JSON</button>
+<button type="button" aria-disabled="true" style="display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 4px 16px; border: 1px solid #ffffff; border-radius: 999px; background: rgba(255, 255, 255, 0.7); color: #2e3a55; font: inherit; font-weight: 600; opacity: 0.48; cursor: default">Copy JSON</button>
+
+<span style="color: #5b6880">Round row</span>
+<button type="button" style="display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 16px 8px 20px; border: 1px solid rgba(255, 255, 255, 0.9); border-radius: 999px; background: rgba(255, 255, 255, 0.6); box-shadow: inset 0 1px 0 #ffffff, 0 8px 24px -12px rgba(46, 58, 85, 0.2); color: #2e3a55; font: inherit; text-align: left; cursor: pointer"><span style="flex: none; box-sizing: border-box; width: 10px; height: 10px; border: 1.5px solid #9aa7b3; border-radius: 999px"></span><strong style="font-weight: 600">Round 2</strong><span style="margin-left: auto; color: #5b6880">Nov 24</span></button>
+<button type="button" style="display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 16px 8px 20px; border: 1px solid #ffffff; border-radius: 999px; background: #ffffff; box-shadow: 0 14px 32px -14px rgba(46, 58, 85, 0.32); color: #2e3a55; font: inherit; text-align: left; cursor: pointer"><span style="flex: none; box-sizing: border-box; width: 10px; height: 10px; border: 1.5px solid #9aa7b3; border-radius: 999px"></span><strong style="font-weight: 600">Round 2</strong><span style="margin-left: auto; color: #5b6880">Nov 24</span></button>
+<button type="button" style="display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 16px 8px 20px; border: 1px solid rgba(255, 255, 255, 0.9); border-radius: 999px; background: rgba(255, 255, 255, 0.6); box-shadow: inset 0 1px 0 #ffffff, 0 8px 24px -12px rgba(46, 58, 85, 0.2); outline: 2px solid #0f4c5c; outline-offset: 2px; color: #2e3a55; font: inherit; text-align: left; cursor: pointer"><span style="flex: none; box-sizing: border-box; width: 10px; height: 10px; border: 1.5px solid #9aa7b3; border-radius: 999px"></span><strong style="font-weight: 600">Round 2</strong><span style="margin-left: auto; color: #5b6880">Nov 24</span></button>
+<span style="color: #5b6880">Rows are never disabled</span>
+
+<span style="color: #5b6880">Link pill</span>
+<a href="#" style="justify-self: start; padding: 4px 10px; border-radius: 999px; background: #f2f7f8; color: #0f4c5c; font-size: 11px; line-height: 16px; text-decoration: none">/solutions/identity-v2/</a>
+<a href="#" style="justify-self: start; padding: 4px 10px; border-radius: 999px; background: #e2eef0; color: #0f4c5c; font-size: 11px; line-height: 16px; text-decoration: none">/solutions/identity-v2/</a>
+<a href="#" style="justify-self: start; padding: 4px 10px; border-radius: 999px; background: #f2f7f8; outline: 2px solid #0f4c5c; outline-offset: 2px; color: #0f4c5c; font-size: 11px; line-height: 16px; text-decoration: none">/solutions/identity-v2/</a>
+<span></span>
+</div>
+</body>
+</html>
