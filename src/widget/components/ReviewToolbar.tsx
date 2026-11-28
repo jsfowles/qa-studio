@@ -3,7 +3,10 @@ import sharedStyles from "./Widget.module.scss";
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Ellipsis, List, MessageSquareText, MousePointer2 } from "lucide-react";
 
-export const toolbarShortcut = "Alt+Shift+Q";
+// Command-period on Apple devices, Control-period elsewhere.
+const apple = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+export const toolbarShortcut = apple ? "Meta+." : "Control+.";
+export const toolbarShortcutLabel = apple ? "⌘." : "Ctrl+.";
 const commentShortcut = "C";
 const enabledControls = ":scope > button:not(:disabled)";
 
@@ -45,11 +48,13 @@ export const useToolbarShortcuts = (
   onComment?: () => void,
 ) => {
   const handleShortcut = useEffectEvent((event: KeyboardEvent) => {
-    if (event.defaultPrevented || event.isComposing || event.repeat || event.ctrlKey || event.metaKey) return;
+    if (event.defaultPrevented || event.isComposing || event.repeat || event.altKey || event.shiftKey) return;
 
     const key = event.key.toLowerCase();
-    const toggle = event.altKey && event.shiftKey && (event.code === "KeyQ" || key === "q");
-    const comment = !event.altKey && !event.shiftKey && key === commentShortcut.toLowerCase();
+    const command = apple ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+    // The physical key is a fallback for layouts where it types a symbol. On Dvorak it types "v", so Cmd+V stays paste.
+    const toggle = command && (key === "." || (event.code === "Period" && !/^\p{L}$/u.test(event.key)));
+    const comment = !event.ctrlKey && !event.metaKey && key === commentShortcut.toLowerCase();
     const action = toggle ? onToggle : comment ? onComment : undefined;
     if (!action) return;
 
@@ -130,6 +135,8 @@ export const ReviewToolbar = ({
         inert={editing}
         aria-label={`${name} toolbar`}
         className={styles.qaRail}
+        data-motion="surface"
+        data-motion-key="dock"
         onFocus={(event) => onFocus((event.target as HTMLElement).id)}
         onKeyDown={(event) => {
           const rtl = getComputedStyle(event.currentTarget).direction === "rtl";
@@ -146,6 +153,7 @@ export const ReviewToolbar = ({
           title={interacting ? undefined : "Comment"}
           aria-keyshortcuts={interacting ? "Escape" : canComment ? commentShortcut : undefined}
           aria-describedby={interacting ? "qa-interaction-hint" : undefined}
+          data-motion="item"
           onClick={interacting ? onCancel : onComment}
         >
           {interacting ? (
@@ -173,6 +181,7 @@ export const ReviewToolbar = ({
           title="Drafts"
           aria-expanded={trayOpen}
           aria-controls="qa-drafts-panel"
+          data-motion="item"
           onClick={() => onDrafts(!trayOpen)}
         >
           <List size={16} aria-hidden="true" />
@@ -188,6 +197,7 @@ export const ReviewToolbar = ({
           aria-expanded={moreOpen}
           aria-label="More tools"
           ref={moreButton}
+          data-motion="item"
           onClick={() => onDrafts(false)}
         >
           <Ellipsis size={16} aria-hidden="true" />
@@ -232,7 +242,7 @@ export const ReviewToolbar = ({
           onClick={onHide}
         >
           Hide toolbar
-          <kbd aria-hidden="true">{toolbarShortcut}</kbd>
+          <kbd aria-hidden="true">{toolbarShortcutLabel}</kbd>
         </button>
       </div>
     </>

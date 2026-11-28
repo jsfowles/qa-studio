@@ -35,8 +35,10 @@ try {
       ...(engine === "chrome" ? { channel: "chrome" } : {}),
     });
     try {
+      // Geometry is checked at rest, so these pages ask for reduced motion. Motion has its own check below.
       const ctx = await browser.newContext({
         viewport: { width: 1284, height: 1000 },
+        reducedMotion: "reduce",
       });
       await ctx.addInitScript(() =>
         Object.defineProperty(navigator, "clipboard", {
@@ -84,11 +86,11 @@ try {
       await expect(more.getByRole("button", { name: "Hide pins", exact: true })).toBeFocused();
       await page.keyboard.press("Escape");
       await expect(moreButton).toBeFocused();
-      await page.keyboard.press("Alt+Shift+Q");
+      await page.keyboard.press("ControlOrMeta+Period");
       await expect(page.getByRole("button", { name: "Open QA Studio" })).toBeFocused();
       await page.keyboard.press("c");
       await expect(page.getByRole("button", { name: "Open QA Studio" })).toBeFocused();
-      await page.keyboard.press("Alt+Shift+Q");
+      await page.keyboard.press("ControlOrMeta+Period");
       await expect(moreButton).toBeFocused();
       const copyExport = async () => {
         await openDrafts();
@@ -301,11 +303,18 @@ try {
       await expect(panel.getByRole("button", { name: /^Remove/ })).toHaveCount(
         0
       );
-      await panel.getByRole("button", { name: "Edit", exact: true }).click();
+      await panel.getByRole("button", { name: /^Edit comment \d+$/ }).click();
       await panel
         .getByRole("button", { name: "Remove comment", exact: true })
         .click();
       await expect(draftItems).toHaveCount(0);
+      await panel.getByRole("button", { name: "Undo", exact: true }).click();
+      await expect(draftItems).toHaveCount(1);
+      // A draft can also be deleted from its card, with the same undo.
+      await openDrafts();
+      await panel.getByRole("button", { name: "Delete comment 1", exact: true }).click();
+      await expect(draftItems).toHaveCount(0);
+      await expect(panel.getByRole("button", { name: "Undo", exact: true })).toBeFocused();
       await panel.getByRole("button", { name: "Undo", exact: true }).click();
       await expect(draftItems).toHaveCount(1);
       await commentButton.click();
@@ -399,7 +408,7 @@ try {
       expect(restored.marks).toEqual([]);
       expect(file.prompt).not.toContain("Markup: measure");
       await panel
-        .getByRole("button", { name: "Edit", exact: true })
+        .getByRole("button", { name: /^Edit comment \d+$/ })
         .first()
         .click();
       const restoredBoxes = page.locator("[data-qa-overlay] [data-mark] rect");
@@ -448,6 +457,7 @@ try {
       await page.setViewportSize({ width: 340, height: 844 });
       await expect(page.getByRole("button", { name: /^Comment \d+,/ })).toHaveCount(0);
       const mobile = await browser.newPage({
+        reducedMotion: "reduce",
         viewport: { width: 390, height: 844 },
         isMobile: true,
         hasTouch: true,
@@ -495,7 +505,7 @@ try {
           const target = page.locator(selector);
           await target.hover();
           const frame = await target.boundingBox();
-          expect(Number(await page.locator("[data-qa-outline]").getAttribute("height"))).toBeCloseTo(frame.height, 1);
+          expect((await page.locator("[data-qa-outline]").boundingBox()).height).toBeCloseTo(frame.height, 1);
           await page.keyboard.press("Escape");
           await expect(commentButton).toBeFocused();
         }
@@ -563,10 +573,10 @@ try {
       const latePanel = late.getByRole("complementary", { name: "QA Studio" });
       await openDrafts(latePanel);
       // A genuine competing edit must still block replacement.
-      await latePanel.getByRole("button", { name: "Edit", exact: true }).first().click();
+      await latePanel.getByRole("button", { name: /^Edit comment \d+$/ }).first().click();
       await latePanel.locator("#qa-comment").fill("Keep this conflicting edit open");
       await openDrafts();
-      await panel.getByRole("button", { name: "Edit", exact: true }).first().click();
+      await panel.getByRole("button", { name: /^Edit comment \d+$/ }).first().click();
       await panel.locator("#qa-comment").fill("A different saved edit");
       await panel.getByRole("button", { name: "Save comment", exact: true }).click();
       await latePanel.getByRole("button", { name: "Save comment", exact: true }).click();
@@ -579,6 +589,35 @@ try {
         join(out, `export-${engine}.json`),
         JSON.stringify(file, null, 2)
       );
+      // With motion allowed, a layout change animates the toolbar's size and ends at the resting layout.
+      const moving = await browser.newPage({ viewport: { width: 1284, height: 1000 } });
+      moving.on("pageerror", (e) => errors.push(e.message));
+      await moving.goto(url);
+      const movingRail = moving.getByRole("toolbar", { name: "QA Studio toolbar" });
+      const atRest = async () => {
+        await moving.waitForFunction(() => {
+          const shadow = document.getElementById("qa-studio-root").shadowRoot;
+          return !shadow.getAnimations().length && !shadow.querySelector("[data-motion-busy]") &&
+            !shadow.querySelector("[inert][aria-hidden] > *");
+        });
+        return movingRail.boundingBox();
+      };
+      await expect(movingRail).toBeVisible();
+      const idleRail = await atRest();
+      await moving.getByRole("button", { name: "Comment", exact: true }).click();
+      // Layout changes are measured once per frame, so the size animation starts on the next one.
+      const sizeDuration = await moving.waitForFunction(() =>
+        document.getElementById("qa-studio-root").shadowRoot.getAnimations()
+          .find((animation) => animation.effect?.getKeyframes?.()[0]?.width)
+          ?.effect.getComputedTiming().duration);
+      // The built bundle writes timing tokens in seconds; a misread unit would make this a fraction of a millisecond.
+      expect(await sizeDuration.jsonValue()).toBeGreaterThan(100);
+      const pickingRail = await atRest();
+      expect(pickingRail.width).toBeGreaterThan(idleRail.width);
+      expect(pickingRail.x + pickingRail.width).toBeCloseTo(idleRail.x + idleRail.width, 0);
+      await moving.keyboard.press("Escape");
+      expect((await atRest()).width).toBeCloseTo(idleRail.width, 0);
+      await moving.close();
       expect(errors).toEqual([]);
       results.push({
         engine,
@@ -602,6 +641,8 @@ try {
         noNetworkOnCopy: true,
         competingEditRejected: true,
         compactMobile: true,
+        layoutMotion: true,
+        deleteFromList: true,
         errors,
       });
     } finally {

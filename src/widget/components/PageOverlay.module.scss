@@ -11,10 +11,37 @@
   touch-action: none;
   cursor: crosshair;
 }
+/* Sits on the element's box; the ring and halo are drawn just outside it so text stays clear. */
 .targetOutline {
-  fill: color-mix(in srgb, var(--qa-select) var(--qa-tint), transparent);
-  stroke: var(--qa-select);
-  stroke-width: var(--qa-ring);
+  position: fixed;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  border-radius: var(--qa-space-sm);
+  background: color-mix(in srgb, var(--qa-select) 5%, transparent);
+  box-shadow:
+    0 0 0 var(--qa-ring) var(--qa-surface),
+    0 0 0 calc(var(--qa-ring) * 2) var(--qa-select),
+    0 0 0 calc(var(--qa-ring) * 5) color-mix(in srgb, var(--qa-select) 12%, transparent);
+  opacity: 0;
+  transition: opacity var(--qa-motion-fast) var(--qa-ease);
+
+  &[data-shown] {
+    opacity: 1;
+
+    @starting-style {
+      opacity: 0;
+    }
+  }
+
+  /* Only a move to a new element glides; scrolling keeps the outline on its element. */
+  @media (prefers-reduced-motion: no-preference) {
+    &[data-gliding] {
+      --glide: calc(var(--qa-motion-fast) * 1.5);
+      transition-property: opacity, translate, width, height;
+      transition-duration: var(--qa-motion-fast), var(--glide), var(--glide), var(--glide);
+    }
+  }
 }
 .pin {
   position: fixed;
@@ -27,16 +54,38 @@
   background: var(--priority);
   color: var(--qa-surface);
   border: var(--qa-ring) solid var(--qa-surface);
-  box-shadow: 0 1px 6px color-mix(in srgb, var(--qa-ink) var(--qa-shade), transparent);
+  box-shadow: var(--qa-shadow-pin);
   font-size: var(--qa-text-sm);
   line-height: var(--qa-leading-sm);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pin {
+    transition-property: opacity, scale;
+    transition-duration: var(--qa-motion);
+    transition-timing-function: var(--qa-ease);
+
+    @starting-style {
+      opacity: 0;
+      scale: 0.6;
+    }
+  }
+  @media (hover: hover) {
+    .pin:hover {
+      scale: 1.12;
+      transition-duration: var(--qa-motion-hover-in);
+    }
+  }
+  .pin:active:not(:disabled) {
+    scale: 1;
+  }
 }
 .pin:hover:not(:disabled) {
   background: var(--priority);
 }
 .targetTag {
-  position: fixed;
+  position: absolute;
   max-width: min(200px, calc(100vw - 8px));
+  box-shadow: var(--qa-shadow-pin);
   display: flex;
   align-items: center;
   gap: var(--qa-space-xs);

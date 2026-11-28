@@ -63,11 +63,11 @@ export const CommentEditor = ({
       saveDraft();
     }}
   >
-    <div className={styles.composerContext}>
+    <div className={styles.composerContext} data-motion="item">
       <span title={captureLabel(edit)}>{captureLabel(edit)}</span>
       <span>{breakpoint?.label || edit.capture.breakpoint.label} {width}px</span>
     </div>
-    <div className={styles.field}>
+    <div className={styles.field} data-motion="item">
       <textarea
         id="qa-comment"
         aria-label="Comment"
@@ -88,7 +88,7 @@ export const CommentEditor = ({
         placeholder="What needs changing?"
       />
     </div>
-    <div className={styles.composerTools}>
+    <div className={styles.composerTools} data-motion="item">
       <div
         className={styles.markupTools}
         role="group"
@@ -192,7 +192,7 @@ export const CommentEditor = ({
         </div>
       </div>
     </div>
-    <div id="qa-scope" className={styles.scopeFields}>
+    <div id="qa-scope" className={styles.scopeFields} data-motion="item">
       <fieldset className={styles.targetTools}>
         <legend>Applies to</legend>
         <div className={styles.deviceChoices}>
@@ -260,7 +260,7 @@ export const CommentEditor = ({
         </div>
       </fieldset>
     </div>
-    <div className={styles.composerPriority}>
+    <div className={styles.composerPriority} data-motion="item">
       <span id="qa-priority">Priority</span>
       <div className={styles.priorityTools} role="group" aria-labelledby="qa-priority">
         {(["low", "medium", "high"] as const).map((value) => (
@@ -278,7 +278,7 @@ export const CommentEditor = ({
       </div>
     </div>
     {edit.screenshot && (
-      <figure id="qa-image-preview" className={styles.imagePreview} tabIndex={-1}>
+      <figure id="qa-image-preview" className={styles.imagePreview} tabIndex={-1} data-motion="item">
         <CapturePreview
           item={edit}
           onLoad={onImageLoad}

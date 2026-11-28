@@ -5,10 +5,13 @@
   width: fit-content;
   max-width: calc(100vw - var(--rail-edge) * 2);
   pointer-events: auto;
-  background: var(--qa-surface);
-  border: var(--qa-border) solid var(--qa-line);
+  background: var(--qa-glass-thin);
+  border: var(--qa-border) solid var(--qa-edge);
   border-radius: var(--qa-radius-pill);
-  box-shadow: var(--qa-shadow);
+  box-shadow: var(--qa-shadow-capsule);
+  -webkit-backdrop-filter: var(--qa-blur);
+  backdrop-filter: var(--qa-blur);
+  transition: background-color var(--qa-motion-fast) var(--qa-ease);
   display: flex;
   align-items: center;
   gap: var(--qa-space-xs);
@@ -41,6 +44,7 @@
 }
 .railDrafts {
   border-color: transparent;
+  background: transparent;
 }
 .qaRail > .railActive,
 .qaRail > .railActive:hover:not(:disabled) {
@@ -66,11 +70,39 @@
   margin: 0;
   padding: var(--qa-space-xs);
   color: inherit;
-  background: var(--qa-surface);
-  border: var(--qa-border) solid var(--qa-line);
+  background: var(--qa-glass);
+  border: var(--qa-border) solid var(--qa-edge);
   border-radius: var(--qa-radius);
   box-shadow: var(--qa-shadow);
+  -webkit-backdrop-filter: var(--qa-blur);
+  backdrop-filter: var(--qa-blur);
   pointer-events: auto;
+}
+/* Menus fade in and out of the top layer; with motion allowed they also settle by a few pixels. */
+.qaMore[popover] {
+  opacity: 0;
+  transition:
+    opacity var(--qa-motion-fast) var(--qa-ease),
+    translate var(--qa-motion-fast) var(--qa-ease),
+    display var(--qa-motion-fast),
+    overlay var(--qa-motion-fast);
+  transition-behavior: allow-discrete;
+
+  @media (prefers-reduced-motion: no-preference) {
+    translate: 0 4px;
+  }
+}
+.qaMore:popover-open {
+  opacity: 1;
+  translate: 0 0;
+
+  @starting-style {
+    opacity: 0;
+
+    @media (prefers-reduced-motion: no-preference) {
+      translate: 0 4px;
+    }
+  }
 }
 .qaMore > button {
   justify-content: flex-start;

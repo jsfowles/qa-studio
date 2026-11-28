@@ -4,6 +4,7 @@ import { Widget, type WidgetConfig } from "./components/Widget";
 import { pageUrl } from "./drafts";
 import { defaultBreakpoints } from "./model";
 import { ProjectWidget } from "./components/ProjectWidget";
+import { animateLayout } from "./motion";
 import styles from "./components/Widget.module.scss";
 import widgetCss from "./components/Widget.module.scss?inline";
 import editorCss from "./components/CommentEditor.module.scss?inline";
@@ -94,6 +95,7 @@ const mountWidget = (opts: WidgetOptions = {}) => {
     };
   }
   const root = createRoot(mount);
+  const stopMotion = animateLayout(mount);
   let disposed = false;
   const api = {
     pagePath: location.pathname,
@@ -101,6 +103,7 @@ const mountWidget = (opts: WidgetOptions = {}) => {
       if (disposed) return;
       disposed = true;
       clearInterval(timer);
+      stopMotion();
       host.remove();
       if (window.QAStudio === api) delete window.QAStudio;
       queueMicrotask(() => root.unmount());

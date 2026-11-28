@@ -12,9 +12,29 @@
   --qa-danger: #b5303d;
   /* Mixed from the colors above. Field edges need 3:1 against the surface. */
   --qa-line-strong: color-mix(in oklab, var(--qa-muted) 75%, var(--qa-surface));
+  /* Surfaces: a soft tile fill, a faint edge and rule, and two strengths of frosted white with the blur behind them. */
+  --qa-tile: color-mix(in oklab, var(--qa-fill) 45%, var(--qa-surface));
+  --qa-edge: color-mix(in srgb, var(--qa-ink) var(--qa-tint), transparent);
+  --qa-divider: color-mix(in oklab, var(--qa-line) 55%, var(--qa-surface));
+  --qa-glass: color-mix(in srgb, var(--qa-surface) 86%, transparent);
+  --qa-glass-thin: color-mix(in srgb, var(--qa-surface) 72%, transparent);
+  --qa-blur: blur(20px) saturate(1.6);
+  /* Depth: cards, the toolbar capsule, primary buttons, the launcher and page pins. */
   --qa-shadow:
-    0 18px 44px -10px color-mix(in srgb, var(--qa-ink) 34%, transparent),
-    0 5px 14px color-mix(in srgb, var(--qa-ink) 14%, transparent);
+    inset 0 1px 0 var(--qa-surface),
+    0 24px 56px -20px color-mix(in srgb, var(--qa-ink) 40%, transparent),
+    0 2px 6px color-mix(in srgb, var(--qa-ink) var(--qa-tint), transparent);
+  --qa-shadow-capsule:
+    inset 0 1px 0 var(--qa-surface),
+    0 16px 36px -14px color-mix(in srgb, var(--qa-ink) 35%, transparent),
+    0 2px 6px color-mix(in srgb, var(--qa-ink) var(--qa-tint), transparent);
+  --qa-shadow-primary:
+    inset 0 1px 0 color-mix(in srgb, var(--qa-surface) 18%, transparent),
+    0 8px 16px -8px color-mix(in srgb, var(--qa-ink) 55%, transparent);
+  --qa-shadow-launcher:
+    inset 0 1px 0 color-mix(in srgb, var(--qa-surface) 18%, transparent),
+    0 14px 28px -10px color-mix(in srgb, var(--qa-ink) 60%, transparent);
+  --qa-shadow-pin: 0 4px 10px -2px color-mix(in srgb, var(--qa-ink) 40%, transparent);
   /* Embedded hosts can override the primary button colors. */
   --qa-primary: var(--qa-accent, var(--qa-ink));
   --qa-on-primary: var(--qa-on-accent, var(--qa-surface));
@@ -32,8 +52,8 @@
   --qa-space-sm: 8px;
   --qa-space-md: 12px;
   --qa-space-lg: 16px;
-  --qa-radius-sm: 12px;
-  --qa-radius: 16px;
+  --qa-radius-sm: 16px;
+  --qa-radius: 24px;
   --qa-radius-pill: 999px;
   --qa-control: 36px;
   --qa-control-lg: 44px;
@@ -45,4 +65,14 @@
   --qa-shade: 24%;
   --qa-disabled: 0.48;
   --qa-dimmed: 0.36;
+
+  /* Motion: a quick step for opacity, a longer one for size and position, and a decelerating ease for both.
+     Hover answers quickly and lets go more slowly, on a gentler curve so the change reads as a change. */
+  --qa-motion-fast: 120ms;
+  --qa-motion: 260ms;
+  --qa-ease: cubic-bezier(0.2, 0, 0, 1);
+  --qa-motion-hover-in: 120ms;
+  --qa-motion-hover-out: 220ms;
+  --qa-motion-press: 90ms;
+  --qa-ease-hover: cubic-bezier(0.25, 0.1, 0.25, 1);
 }

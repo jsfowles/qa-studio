@@ -8,6 +8,84 @@ import { appliesAt, priorityNames, type Annotation, type Breakpoint, type Drawin
 
 export type ReviewMode = "list" | "pick" | "edit" | "draw";
 
+type Box = { x: number; y: number; width: number; height: number; tag: string };
+
+/**
+ * The outline that follows the pointer while picking. It glides from one element to the next and
+ * fades in and out, but stays locked to its element while the page scrolls.
+ */
+const PickOutline = ({ hover, viewWidth, viewHeight }: { hover: Element | null; viewWidth: number; viewHeight: number }) => {
+  const rect = hover && visible(hover) ? hover.getBoundingClientRect() : null;
+  const box: Box | null = rect && {
+    x: rect.x,
+    y: rect.y,
+    width: rect.width,
+    height: rect.height,
+    tag: hover!.tagName.toLowerCase(),
+  };
+  // Keep the last place so the outline fades out where it was rather than jumping away first.
+  const last = useRef<Box | null>(null);
+  if (box) last.current = box;
+  const shown = box ?? last.current;
+
+  const [target, setTarget] = useState(hover);
+  const [gliding, setGliding] = useState(false);
+  if (hover !== target) {
+    setTarget(hover);
+    setGliding(Boolean(target && hover));
+  }
+  useEffect(() => {
+    if (!gliding) return;
+    // A glide lasts 180ms; scrolling ends it early so the outline never trails its element.
+    const stop = () => setGliding(false);
+    const timer = window.setTimeout(stop, 240);
+    addEventListener("scroll", stop, { capture: true, passive: true, once: true });
+    return () => {
+      clearTimeout(timer);
+      removeEventListener("scroll", stop, { capture: true });
+    };
+  }, [gliding, target]);
+
+  if (!shown) return null;
+  // The tag is at most 200px wide. It sits above the element, or below it near the top of the window, or inside
+  // its top edge when the element fills the window. Near the right edge it hangs from the element's right side,
+  // and it always stays 4px inside the window.
+  const ring = 4;
+  const above = shown.y >= 32;
+  const fitsBelow = shown.y + shown.height + 32 <= viewHeight;
+  const atEnd = shown.x + 204 > viewWidth;
+  const tagPlace = {
+    ...(above
+      ? { bottom: "calc(100% + 8px)" }
+      : fitsBelow
+        ? { top: "calc(100% + 8px)" }
+        : { top: Math.max(ring, ring - shown.y) }),
+    ...(atEnd
+      ? { right: Math.max(-ring, shown.x + shown.width - viewWidth + ring) }
+      : { left: Math.max(-ring, ring - shown.x) }),
+  };
+  return (
+    <div
+      data-qa-outline
+      aria-hidden="true"
+      className={overlayStyles.targetOutline}
+      data-shown={box ? "" : undefined}
+      data-gliding={gliding ? "" : undefined}
+      style={{
+        translate: `${shown.x}px ${shown.y}px`,
+        width: shown.width,
+        height: shown.height,
+      }}
+    >
+      <p className={overlayStyles.targetTag} style={tagPlace}>
+        <MousePointer2 size={12} aria-hidden="true" />
+        <span>{shown.tag}</span>
+        Click to comment
+      </p>
+    </div>
+  );
+};
+
 const pageView = () => ({
   width: innerWidth,
   height: innerHeight,
@@ -102,7 +180,6 @@ export const PageOverlay = ({
   onOpenDraft,
 }: PageOverlayProps) => {
   const picking = mode === "pick";
-  const hoverRect = hover && visible(hover) ? hover.getBoundingClientRect() : null;
   const draftMarks = edit && (mode === "edit" || mode === "draw") ? edit.marks : [];
   const offset = { x: view.x, y: view.y };
 
@@ -119,16 +196,6 @@ export const PageOverlay = ({
         onPointerCancel={onCancelStroke}
         onLostPointerCapture={onCancelStroke}
       >
-        {hoverRect && picking && (
-          <rect
-            data-qa-outline
-            x={hoverRect.x}
-            y={hoverRect.y}
-            width={hoverRect.width}
-            height={hoverRect.height}
-            className={overlayStyles.targetOutline}
-          />
-        )}
         {draftMarks.map((mark) => {
           const placed = edit && placeMark(mark, edit);
           return placed ? (
@@ -165,23 +232,7 @@ export const PageOverlay = ({
             </button>
           );
         })}
-      {hoverRect && picking && (
-        <p
-          aria-hidden="true"
-          className={overlayStyles.targetTag}
-          style={{
-            // The tag is at most 200px wide; near the right edge it hangs from the element's right side instead.
-            ...(hoverRect.x + 204 > view.width
-              ? { right: Math.max(4, view.width - hoverRect.right) }
-              : { left: Math.max(4, hoverRect.x) }),
-            top: hoverRect.y >= 32 ? hoverRect.y - 28 : hoverRect.y + hoverRect.height + 4,
-          }}
-        >
-          <MousePointer2 size={12} aria-hidden="true" />
-          <span>{hover?.tagName.toLowerCase()}</span>
-          Click to comment
-        </p>
-      )}
+      {picking && <PickOutline hover={hover} viewWidth={view.width} viewHeight={view.height} />}
       {/* Always mounted so the mode change is announced; the rail's Cancel button points at it. */}
       <p id="qa-interaction-hint" role="status" className={overlayStyles.srOnly}>
         {picking

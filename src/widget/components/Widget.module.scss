@@ -5,14 +5,17 @@
 
   --qa-panel-max: 48dvh;
 
-  --rail-edge: var(--qa-space-lg);
+  /* The toolbar sits 30px in from the window's bottom-right corner; panels line up with its right edge. */
+  --rail-edge: 30px;
   --qa-column: min(336px, calc(100vw - var(--rail-edge) * 2));
-  --rail-bottom: max(84px, env(safe-area-inset-bottom, 0px));
+  --rail-bottom: max(30px, env(safe-area-inset-bottom, 0px));
   /* The rail is one large control plus its padding and border; the tray sits one small step above it. */
   --rail-tray-bottom: calc(var(--rail-bottom) + var(--qa-control-lg) + var(--qa-space-xs) * 2 + var(--qa-border) * 2 + var(--qa-space-sm));
   all: initial;
   position: fixed;
   inset: 0;
+  /* Nothing the widget lays out, restyles or paints reaches the host page, and the reverse. */
+  contain: strict;
   z-index: 2147483000;
   pointer-events: none;
   color-scheme: light;
@@ -48,10 +51,34 @@
     background: var(--qa-surface);
     cursor: pointer;
     font-weight: 600;
+    /* Color only: these repaint a small box. A press moves on the compositor. */
+    transition-property: background-color, border-color, color, opacity, scale;
+    transition-duration: var(--qa-motion-hover-out);
+    transition-timing-function: var(--qa-ease-hover);
   }
-  button:hover:not(:disabled),
-  .buttonLike:hover {
-    background: var(--qa-fill);
+  input,
+  textarea {
+    transition: background-color var(--qa-motion-hover-out) var(--qa-ease-hover),
+      border-color var(--qa-motion-hover-out) var(--qa-ease-hover);
+  }
+  @media (hover: hover) {
+    button:hover:not(:disabled),
+    .buttonLike:hover {
+      background: var(--qa-fill);
+    }
+    button:hover,
+    .buttonLike:hover,
+    input:hover,
+    textarea:hover {
+      transition-duration: var(--qa-motion-hover-in);
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    button:active:not(:disabled),
+    .buttonLike:active {
+      scale: 0.96;
+      transition-duration: var(--qa-motion-press);
+    }
   }
   button:disabled {
     opacity: var(--qa-disabled);
@@ -80,9 +107,12 @@
     background: var(--qa-primary);
     color: var(--qa-on-primary);
     border-color: var(--qa-primary);
+    box-shadow: var(--qa-shadow-primary);
   }
-  .primary:hover:not(:disabled) {
-    background: color-mix(in oklab, var(--qa-surface) var(--qa-tint), var(--qa-primary));
+  @media (hover: hover) {
+    .primary:hover:not(:disabled) {
+      background: color-mix(in oklab, var(--qa-surface) 14%, var(--qa-primary));
+    }
   }
   .iconButton {
     padding: var(--qa-space-sm);
@@ -118,7 +148,7 @@
     width: fit-content;
     min-height: var(--qa-control-lg);
     pointer-events: auto;
-    box-shadow: var(--qa-shadow);
+    box-shadow: var(--qa-shadow-launcher);
   }
   .launcherCount {
     display: inline-grid;
@@ -160,7 +190,7 @@
   }
   .panelStatus {
     padding: var(--qa-space-sm) var(--qa-space-lg);
-    border-top: var(--qa-border) solid var(--qa-line);
+    border-top: var(--qa-border) solid var(--qa-divider);
     background: var(--qa-ok-fill);
     color: var(--qa-ok);
     flex-shrink: 0;
@@ -218,10 +248,12 @@
     right: var(--rail-edge);
     bottom: var(--rail-tray-bottom);
     width: var(--qa-column);
-    border: var(--qa-border) solid var(--qa-line);
+    border: var(--qa-border) solid var(--qa-edge);
     border-radius: var(--qa-radius);
-    background: var(--qa-surface);
+    background: var(--qa-glass);
     box-shadow: var(--qa-shadow);
+    -webkit-backdrop-filter: var(--qa-blur);
+    backdrop-filter: var(--qa-blur);
   }
   .railStatus .undoRemove {
     gap: var(--qa-space-md);

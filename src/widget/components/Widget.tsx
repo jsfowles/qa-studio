@@ -144,7 +144,7 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
     });
   }, []);
   function focusList(item: Annotation | null) {
-    const draft = item && `[data-draft-id="${item.id}"] > button`;
+    const draft = item && `[data-draft-id="${item.id}"] button`;
     focusPanel(
       ...(draft ? [draft] : []),
       `.${toolbarStyles.qaRail} button[tabindex="0"]`,
@@ -317,16 +317,20 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
     setStatus("Saved locally");
   };
 
-  const removeDraft = () => {
-    if (!edit) return;
-    const result = drafts.remove(edit.id);
-    if (!result) return;
-    setEdit(null);
-    setMode("list");
+  const deleteDraft = (item: Annotation) => {
+    const result = drafts.remove(item.id);
+    if (!result) return false;
     setTray(result.hasDrafts ? "drafts" : null);
     setStatus("");
     setError("");
     focusPanel("#qa-undo-remove");
+    return true;
+  };
+
+  const removeDraft = () => {
+    if (!edit || !deleteDraft(edit)) return;
+    setEdit(null);
+    setMode("list");
   };
 
   const undoRemove = () => {
@@ -491,7 +495,7 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
   };
   const railNotice = !trayOpen ? error : "";
   const undoNotice = removed && (
-    <div className={styles.undoRemove}>
+    <div className={styles.undoRemove} data-motion="item">
       <span id="qa-draft-removed" role="status">Draft removed</span>
       <button
         id="qa-undo-remove"
@@ -540,7 +544,7 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
             onHide={() => togglePanel(false)}
           />
           {dockedList && !trayOpen && (undoNotice || railNotice) && (
-            <div className={styles.railStatus}>
+            <div className={styles.railStatus} data-motion="surface">
               {undoNotice}
               {railNotice && (
                 <div className={`${styles.panelStatus} ${styles.hasError}`}>
@@ -551,13 +555,9 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
           )}
           {(dockedList || mode === "edit") && (
             <ReviewPanel
-              name={name}
-              logo={logo}
               dockedList={dockedList}
               trayOpen={trayOpen}
               loaded={Boolean(project)}
-              breakpoint={bp}
-              width={view.width}
               drafts={shown}
               otherCount={otherCount}
               viewedJson={dockedList ? viewedJson : null}
@@ -596,6 +596,7 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
               status={status}
               onRetry={() => void load()}
               openDraft={openDraft}
+              deleteDraft={deleteDraft}
               reselect={reselect}
               removeDraft={removeDraft}
               leaveEditor={leaveEditor}
@@ -610,6 +611,8 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
           aria-label={`Open ${name}`}
           aria-expanded={open}
           aria-keyshortcuts={mode === "list" ? toolbarShortcut : undefined}
+          data-motion="surface"
+          data-motion-key="dock"
           onClick={() => togglePanel(!open)}
         >
           {logo ? <img src={logo} alt="" /> : <MessageSquareText size={16} aria-hidden="true" />}
