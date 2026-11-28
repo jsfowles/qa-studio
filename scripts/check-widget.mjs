@@ -10,7 +10,7 @@ const bundle = await readFile(
   new URL("../dist/standalone/qa-studio.js", import.meta.url)
 );
 const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Review fixture</title>
-<style>body{margin:0;background:#fbfaf8;color:#273144;font:16px system-ui}main{width:min(80vw,1000px);margin:80px auto}article{box-sizing:border-box;height:120px;padding:20px;border:1px solid #ddd;background:white}article+article{margin-top:40px}h1{font-size:22px;margin:0}p{margin:0}body{min-height:1600px}@media(max-width:600px){main{width:calc(100% - 32px);margin-top:40px}}</style></head><body><main><article id="first" tabindex="0"><h1>First block</h1></article><article id="second" tabindex="0"><p>Second block</p></article><section style="margin-top:100px"><h2 id="layout-heading" style="margin:0 0 60px;font-size:32px;line-height:40px"><span id="layout-text" style="position:relative;top:5px">A heading that wraps onto several lines on a narrow screen</span></h2><article id="layout-card">Card</article><h2 style="margin:60px 0"><span id="partial-text">Partial</span> heading text</h2><h2 style="margin:60px 0"><a href="#first"><span id="linked-text">Linked heading text</span></a></h2></section></main><script defer src="/qa-studio.js"></script></body></html>`;
+<style>body{margin:0;background:#fbfaf8;color:#273144;font:16px system-ui}main{width:min(80vw,1000px);margin:80px auto}article{box-sizing:border-box;height:120px;padding:20px;border:1px solid #ddd;background:white}article+article{margin-top:40px}h1{font-size:22px;margin:0}p{margin:0}body{min-height:1600px}@media(max-width:600px){main{width:calc(100% - 32px);margin-top:40px}}</style></head><body><main id="qa-demo"><article id="first" tabindex="0"><h1>First block</h1></article><article id="second" tabindex="0"><p>Second block</p></article><section style="margin-top:100px"><h2 id="layout-heading" style="margin:0 0 60px;font-size:32px;line-height:40px"><span id="layout-text" style="position:relative;top:5px">A heading that wraps onto several lines on a narrow screen</span></h2><article id="layout-card">Card</article><h2 style="margin:60px 0"><span id="partial-text">Partial</span> heading text</h2><h2 style="margin:60px 0"><a href="#first"><span id="linked-text">Linked heading text</span></a></h2></section></main><script defer src="/qa-studio.js"></script></body></html>`;
 const server = createServer((req, res) => {
   if (req.url === "/favicon.ico") {
     res.writeHead(204);
@@ -22,7 +22,7 @@ const server = createServer((req, res) => {
   res.end(js ? bundle : html);
 });
 await new Promise((done) => server.listen(0, "127.0.0.1", done));
-const url = `http://127.0.0.1:${server.address().port}/`;
+const url = `http://127.0.0.1:${server.address().port}/prototype/`;
 const results = [];
 const points = (value) => value.split(" ").map((p) => p.split(",").map(Number));
 try {

@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { Widget, type WidgetConfig } from "./components/Widget";
 import { pageUrl } from "./drafts";
 import { defaultBreakpoints } from "./model";
+import { ProjectWidget } from "./components/ProjectWidget";
 import styles from "./components/Widget.module.scss";
 import widgetCss from "./components/Widget.module.scss?inline";
 import editorCss from "./components/CommentEditor.module.scss?inline";
@@ -58,6 +59,40 @@ const mountWidget = (opts: WidgetOptions = {}) => {
     host,
     shadow,
   };
+  if (/^\/prototype(?:\/(?:index\.html)?)?$/.test(location.pathname) && document.getElementById("qa-demo")) {
+    cfg.submit = {
+      send: async (json, canLeavePage) => {
+        const response = await fetch("/api/qa-submissions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: json,
+          signal: AbortSignal.timeout(20_000),
+        }).catch(() => null);
+        if (response?.status === 401) {
+          if (!canLeavePage()) {
+            throw new Error("Finish editing and save your drafts before signing in. If browser storage is unavailable, use Copy JSON to keep them.");
+          }
+          const returnTo = `${location.pathname}${location.search}${location.hash}`;
+          const params = new URLSearchParams({ for: "demo", returnTo });
+          location.assign(`/sign-in?${params}`);
+          return false;
+        }
+        if (response?.status === 413) {
+          throw new Error("This submission is too large. Remove an attachment and try again.");
+        }
+        if (response?.status === 429) {
+          throw new Error("This demo has reached its submission limit. You can still copy your QA as JSON.");
+        }
+        if (response?.status !== 201 && response?.status !== 200) {
+          throw new Error("QA couldn’t be submitted. Your drafts are kept. Try again.");
+        }
+        if (!response.headers.get("Content-Type")?.startsWith("application/json")) {
+          throw new Error("The demo receiver is unavailable. Your drafts are kept.");
+        }
+        return true;
+      },
+    };
+  }
   const root = createRoot(mount);
   let disposed = false;
   const api = {
@@ -75,7 +110,12 @@ const mountWidget = (opts: WidgetOptions = {}) => {
   const render = () => {
     page = pageUrl();
     api.pagePath = location.pathname;
-    root.render(createElement(Widget, { key: page, cfg }));
+    if (projectId && studio) {
+      root.render(createElement(ProjectWidget, { page, project: projectId, studio, cfg }));
+    } else if (localDemo) {
+      root.render(createElement(Widget, { key: page, cfg }));
+    }
+
   };
   const timer = window.setInterval(() => {
     if (page !== pageUrl()) render();
@@ -93,7 +133,12 @@ try {
   console.warn("Invalid feedback settings. Using defaults.");
 }
 
-const start = () => mountWidget(opts);
+const projectId = script?.dataset.project?.trim();
+const studio = script?.src ? new URL(script.src).origin : undefined;
+const localDemo = (!studio || studio === location.origin) && /^\/prototype(?:\/|$)/.test(location.pathname) && Boolean(document.getElementById("qa-demo"));
+const start = () => {
+  if ((projectId && studio) || localDemo) mountWidget(opts);
+};
 
 if (document.readyState === "loading") {
   document.addEventListener("DOMContentLoaded", start, { once: true });

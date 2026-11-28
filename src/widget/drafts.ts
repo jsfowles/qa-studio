@@ -13,6 +13,7 @@ import {
   type Point,
   type Project,
 } from "./model";
+import { grow130Origin } from "./preview-review";
 import { short } from "./capture";
 
 export const pageUrl = () => {
@@ -22,10 +23,12 @@ export const pageUrl = () => {
   return page.href;
 };
 
-const filePrefix = () =>
-  `qa-studio:file:v1:${encodeURIComponent(location.origin)}:page-feedback::unknown:`;
+const filePrefix = (project: string) =>
+  `qa-studio:file:v1:${encodeURIComponent(location.origin)}:${encodeURIComponent(project)}::unknown:`;
 
 const sameSnapshot = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+type ExportScope = "page" | "site";
 
 const readSaved = (raw: string | null): Annotation[] => {
   if (!raw) return [];
@@ -59,12 +62,18 @@ export const copyJson = async (text: string) => {
 };
 
 class DraftPersistence {
+  private prefix: string;
+  constructor(projectId?: string) {
+    // Preserve the original preview’s saved drafts when moving to a project tag.
+    const legacy = projectId === "mangomint/mt-www" && location.origin === grow130Origin;
+    this.prefix = filePrefix(legacy ? "page-feedback" : projectId || "page-feedback");
+  }
   private key = "";
   private base: Annotation[] = [];
   private readable = true;
 
   load() {
-    this.key = filePrefix() + pageUrl();
+    this.key = this.prefix + pageUrl();
     let raw: string | null;
     try {
       raw = localStorage.getItem(this.key);
@@ -75,8 +84,17 @@ class DraftPersistence {
     return this.restore(readSaved(raw));
   }
 
+  isPersisted(current: Annotation[]) {
+    if (!this.readable) return false;
+    try {
+      return sameSnapshot(current, readSaved(localStorage.getItem(this.key)));
+    } catch {
+      return false;
+    }
+  }
+
   sync(changedKey: string, current: Annotation[]) {
-    if (!changedKey.startsWith(filePrefix()) || !sameSnapshot(current, this.base)) return;
+    if (!changedKey.startsWith(this.prefix) || !sameSnapshot(current, this.base)) return;
     return this.restore(readSaved(localStorage.getItem(this.key)));
   }
 
@@ -96,7 +114,7 @@ class DraftPersistence {
     }
   }
 
-  collect(current: Annotation[], onUnavailable: () => void) {
+  collect(current: Annotation[], onUnavailable: () => void, scope: ExportScope = "site") {
     const annotations = new Map<string, Annotation>();
     const add = (item: Annotation) => {
       if (new URL(item.capture.url).origin !== location.origin) {
@@ -113,9 +131,9 @@ class DraftPersistence {
 
     if (!this.readable) return current;
 
-    let keys: string[];
+    let keys: string[] = [];
     try {
-      keys = Object.keys(localStorage);
+      if (scope === "site") keys = Object.keys(localStorage);
     } catch {
       this.readable = false;
       onUnavailable();
@@ -124,7 +142,7 @@ class DraftPersistence {
 
     const disk = readSaved(localStorage.getItem(this.key));
     this.mergeDrafts(current, disk).forEach(add);
-    const prefix = filePrefix();
+    const prefix = this.prefix;
     for (const key of keys) {
       if (!key.startsWith(prefix) || key === this.key) continue;
       const saved = readSaved(localStorage.getItem(key));
@@ -158,9 +176,9 @@ class DraftPersistence {
     return [...merged.values()];
   }
 
-  exportJson(project: Project, current: Annotation[], onUnavailable: () => void) {
-    const annotations = this.collect(current, onUnavailable);
-    if (!annotations.length) throw new Error("Save a comment before copying");
+  exportJson(project: Project, current: Annotation[], onUnavailable: () => void, scope: ExportScope) {
+    const annotations = this.collect(current, onUnavailable, scope);
+    if (!annotations.length) throw new Error("Save a comment before exporting.");
     const draft: FeedbackFile = {
       format: "qa-studio",
       version: 1,
@@ -192,14 +210,15 @@ class DraftPersistence {
 }
 
 type DraftOptions = {
+  projectId?: string;
   syncEnabled: boolean;
   onError: (error: unknown) => void;
   onStatus: (message: string) => void;
   onSyncError: () => void;
 };
 
-export const useDrafts = ({ syncEnabled, onError, onStatus, onSyncError }: DraftOptions) => {
-  const [disk] = useState(() => new DraftPersistence());
+export const useDrafts = ({ projectId, syncEnabled, onError, onStatus, onSyncError }: DraftOptions) => {
+  const [disk] = useState(() => new DraftPersistence(projectId));
   const [drafts, setDrafts] = useState<Annotation[]>([]);
   const latest = useRef(drafts);
   const [otherCount, setOtherCount] = useState(0);
@@ -296,11 +315,11 @@ export const useDrafts = ({ syncEnabled, onError, onStatus, onSyncError }: Draft
     return removed;
   };
 
-  const prepareExport = (project: Project) =>
-    disk.exportJson(project, latest.current, storageUnavailable);
+  const prepareExport = (project: Project, scope: ExportScope = "site") =>
+    disk.exportJson(project, latest.current, storageUnavailable, scope);
 
-
-  return { drafts, otherCount, removed, load, save, remove, undo, prepareExport };
+  const isPersisted = () => disk.isPersisted(latest.current);
+  return { drafts, otherCount, removed, load, save, remove, undo, prepareExport, isPersisted };
 };
 
 const px = (value: number) => `${Math.round(value * 100) / 100}px`;
