@@ -23,7 +23,7 @@ const SignIn = async ({ searchParams }: Props) => {
   if (submission && !deployedDemoEnabled()) notFound();
 
   const returnTo = submission ? demoReturn(params.returnTo) : undefined;
-  const config = getAuthConfig(submission ? "submission" : "dashboard");
+  const config = getAuthConfig();
 
   return (
     <main className={submission ? undefined : styles.signIn}>

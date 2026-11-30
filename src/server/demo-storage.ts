@@ -1,9 +1,9 @@
 import type { parseDemoFeedback } from "./demo-feedback";
 import { database } from "./database";
 import { githubDetails, pullForBranch, sessionKey } from "./dashboard";
+import type { Reviewer } from "./preview-access";
 
 type Submission = NonNullable<ReturnType<typeof parseDemoFeedback>>;
-export type Reviewer = { name: string | null; email: string | null };
 export const saveDemoFeedback = async (
   { id, feedback }: Submission,
   reviewer: Reviewer

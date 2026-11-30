@@ -15,11 +15,9 @@ const SignIn = ({ project, target, challenge, redirect, clientId, domain }: Prop
     try {
       const dest = new URL(target);
       const params = new URLSearchParams({ project, origin: dest.origin });
-      const requestCode = (path: string) => fetch(`${path}?${params}`, {
+      const response = await fetch(`/widget/sign-in/code?${params}`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ challenge }),
       });
-      let response = await requestCode("/api/qa-submissions/access");
-      if (response.status === 401) response = await requestCode("/dashboard/widget-access");
       if (response.status === 401) { setState("login"); return; }
       if (!response.ok) throw new Error();
       const { code } = await response.json();

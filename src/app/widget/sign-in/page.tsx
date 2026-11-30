@@ -1,5 +1,5 @@
 import { getAuthConfig } from "../../auth";
-import { challengePattern } from "../../../server/widget-access";
+import { isCode } from "../../../server/preview-access";
 import { isProjectPreview } from "../../../server/projects";
 import SignIn from "./SignIn";
 import styles from "./SignIn.module.scss";
@@ -10,9 +10,9 @@ const Page = async ({ searchParams }: { searchParams: Params }) => {
   const params = await searchParams;
   const { project, target, challenge } = params;
   const url = typeof target === "string" ? URL.parse(target) : null;
-  const config = getAuthConfig("submission");
+  const config = getAuthConfig();
   const valid = url && url.protocol === "https:" && !url.username && !url.password && typeof project === "string" &&
-    isProjectPreview(project, url.origin) && typeof challenge === "string" && challengePattern.test(challenge);
+    isProjectPreview(project, url.origin) && isCode(challenge);
   return <main className={styles.page}><section>
     <h1>Sign in to QA Studio</h1>
     {valid && config ? <SignIn project={project} target={url.href} challenge={challenge}

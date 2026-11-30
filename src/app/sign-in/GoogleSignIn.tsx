@@ -44,11 +44,7 @@ const GoogleSignIn = ({
 
   const signIn = async ({ credential }: { credential: string }) => {
     setError("");
-    const endpoint =
-      returnTo || onSignedIn
-        ? "/api/auth/google?scope=submission"
-        : "/api/auth/google";
-    const response = await fetch(endpoint, {
+    const response = await fetch("/api/auth/google", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ credential }),
