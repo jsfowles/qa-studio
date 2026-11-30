@@ -28,6 +28,20 @@ export type CommentEditorProps = {
   saveDraft: () => void;
 };
 
+/** The editor's attachments menu, for a caller that has to know it is open or close it. */
+export const attachmentsMenu = (shadow: ShadowRoot, closeFallback: () => void) => {
+  const menu = shadow.getElementById("qa-attachments");
+  const native = Boolean(menu?.hasAttribute("popover"));
+  return {
+    opener: '[aria-controls="qa-attachments"]',
+    isOpen: Boolean(menu && (native ? menu.matches(":popover-open") : !menu.hidden)),
+    close: () => {
+      if (native) menu?.hidePopover();
+      else closeFallback();
+    },
+  };
+};
+
 export const CommentEditor = ({
   edit,
   breakpoint,

@@ -42,6 +42,9 @@ export const usePopoverRef = (sync?: (menu: HTMLDivElement, shown: boolean) => v
   return { popover: current, setPopover };
 };
 
+/** Closes the rail's "More tools" menu when something else takes over. */
+export const closeMoreTools = (shadow: ShadowRoot) => shadow.getElementById("qa-more-tools")?.hidePopover();
+
 export const useToolbarShortcuts = (
   enabled: boolean,
   onToggle: () => void,

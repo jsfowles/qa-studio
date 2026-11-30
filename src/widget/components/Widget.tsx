@@ -29,7 +29,8 @@ import {
 } from "../capture";
 import { PageOverlay, usePageView } from "./PageOverlay";
 import { ReviewPanel } from "./ReviewPanel";
-import { ReviewToolbar, toolbarShortcut, usePopoverRef, useToolbarShortcuts } from "./ReviewToolbar";
+import { closeMoreTools, ReviewToolbar, toolbarShortcut, usePopoverRef, useToolbarShortcuts } from "./ReviewToolbar";
+import { attachmentsMenu } from "./CommentEditor";
 import { useDrawing } from "../useDrawing";
 import { useElementPicker } from "../useElementPicker";
 import { copyJson, useDrafts } from "../drafts";
@@ -256,13 +257,10 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
     event.preventDefault();
     if (event.repeat) return;
 
-    const attachments = cfg.shadow.getElementById("qa-attachments");
-    const nativeOpen = attachments?.hasAttribute("popover") && attachments.matches(":popover-open");
-    const fallbackOpen = attachments && !attachments.hasAttribute("popover") && !attachments.hidden;
-    if (nativeOpen || fallbackOpen) {
-      if (nativeOpen) attachments?.hidePopover();
-      else setAttachId(null);
-      focusPanel('[aria-controls="qa-attachments"]');
+    const attachments = attachmentsMenu(cfg.shadow, () => setAttachId(null));
+    if (attachments.isOpen) {
+      attachments.close();
+      focusPanel(attachments.opener);
     } else if (mode === "draw" || mode === "pick") {
       endInteraction();
     } else {
@@ -358,14 +356,10 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
         }),
       ]);
       if (editRef.current?.id === selected.id) {
-        const attachments = cfg.shadow.getElementById("qa-attachments");
-        const attachmentsOpen = attachments && (nativeAttachments
-          ? attachments.matches(":popover-open")
-          : !attachments.hidden);
-        if ((file || attachmentsOpen) && image !== selected.screenshot) imageFocus.current = selected.id;
-        if (!file && attachmentsOpen) {
-          if (nativeAttachments) attachments.hidePopover();
-          else setAttachId(null);
+        const attachments = attachmentsMenu(cfg.shadow, () => setAttachId(null));
+        if ((file || attachments.isOpen) && image !== selected.screenshot) imageFocus.current = selected.id;
+        if (!file && attachments.isOpen) {
+          attachments.close();
           captureFocus.current = selected.id;
         }
         setStatus("Image attached");
@@ -478,7 +472,7 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
     dockedList && !busy,
     () => togglePanel(!open),
     open && canComment ? () => {
-      cfg.shadow.getElementById("qa-more-tools")?.hidePopover();
+      closeMoreTools(cfg.shadow);
       beginPick();
       focusPanel("#qa-rail-comment");
     } : undefined,
