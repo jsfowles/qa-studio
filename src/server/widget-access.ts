@@ -2,12 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { database } from "./database";
 import { SignJWT, jwtVerify } from "jose";
 import { getAuthConfig, sessionUser, type AuthScope } from "../app/auth";
-
-export const validWidgetSource = (project: string, origin: string) => {
-  const url = URL.parse(origin);
-  return project.trim().length > 0 && project.length <= 80 &&
-    url?.protocol === "https:" && url.origin === origin;
-};
+import { isProjectPreview } from "./projects";
 
 const hash = (value: string) => createHash("sha256").update(value).digest("base64url");
 export const challengePattern = /^[A-Za-z0-9_-]{43}$/;
@@ -23,7 +18,7 @@ export const issueCode = async (project: string, origin: string, challenge: stri
 };
 
 export const issueSessionCode = async (scope: AuthScope, project: string, origin: string, challenge: unknown) => {
-  if (!validWidgetSource(project, origin) || typeof challenge !== "string" || !challengePattern.test(challenge)) {
+  if (!isProjectPreview(project, origin) || typeof challenge !== "string" || !challengePattern.test(challenge)) {
     return new Response(null, { status: 400 });
   }
   const user = await sessionUser(scope);
@@ -53,7 +48,7 @@ export const exchangeCode = async (project: string, origin: string, code: string
 export const verifyAccess = async (request: Request, project: string, origin: string) => {
   const config = getAuthConfig("submission");
   const token = request.headers.get("authorization")?.match(/^Bearer (\S+)$/)?.[1];
-  if (!config || !token || !validWidgetSource(project, origin)) return null;
+  if (!config || !token || !isProjectPreview(project, origin)) return null;
   try {
     const { payload } = await jwtVerify(token, config.secret, { issuer: "qa-studio", audience: "qa-studio-widget", algorithms: ["HS256"], requiredClaims: ["exp"] });
     return payload.project === project && payload.origin === origin ? { expires:payload.exp, name:typeof payload.name === "string" ? payload.name : null,email:typeof payload.email === "string" ? payload.email : null } : null;

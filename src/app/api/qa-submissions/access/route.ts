@@ -1,4 +1,5 @@
-import { issueSessionCode, challengePattern, exchangeCode, validWidgetSource, verifyAccess, widgetHeaders } from "../../../../server/widget-access";
+import { issueSessionCode, challengePattern, exchangeCode, verifyAccess, widgetHeaders } from "../../../../server/widget-access";
+import { isProjectPreview } from "../../../../server/projects";
 
 const handle = async (request: Request) => {
   const url = new URL(request.url);
@@ -6,7 +7,7 @@ const handle = async (request: Request) => {
   const source = request.headers.get("origin") || "";
   const issuing = request.method === "POST" && source === url.origin;
   const origin = issuing ? url.searchParams.get("origin") || "" : source;
-  if (!validWidgetSource(project, origin)) return new Response(null, { status: 403 });
+  if (!isProjectPreview(project, origin)) return new Response(null, { status: 403 });
   const headers = widgetHeaders(origin);
   const reply = (status: number, value?: object) => new Response(value ? JSON.stringify(value) : null, {
     status, headers: { ...headers, "Content-Type": "application/json" },

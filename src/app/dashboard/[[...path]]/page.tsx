@@ -13,12 +13,12 @@ import {
   roundComments,
   type Round,
 } from "../../../server/dashboard";
+import { ticketUrl } from "../../../server/projects";
 import { captureLabel } from "../../../widget/capture";
 import { targetLabel } from "../../../widget/model";
 import {
   branchPullsUrl,
   day,
-  linearUrl,
   plural,
   projectPath,
   pullRequests,
@@ -90,6 +90,7 @@ const Dashboard = async ({ params, searchParams }: Props) => {
   const active = group.find((r) => String(r.number) === selected) ?? group[0];
   const prs = pullRequests(group);
   const branch = group.find((r) => r.branch)?.branch;
+  const ticket = sessionKind(active.session) === "ticket" ? ticketUrl(active.project, active.session) : undefined;
   if (active)
     after(() =>
       Promise.all([
@@ -153,10 +154,10 @@ const Dashboard = async ({ params, searchParams }: Props) => {
                 label={`the ${sessionLabel(active)} session`}
                 destination={projectPath(active.project)}
               />
-              {(sessionKind(active.session) === "ticket" || prs.length > 0 || (branch && isRepository(active.project))) && (
+              {(ticket || prs.length > 0 || (branch && isRepository(active.project))) && (
                 <div className={s.tags}>
-                  {sessionKind(active.session) === "ticket" && (
-                    <a className={s.tag} href={linearUrl(active.session)}>
+                  {ticket && (
+                    <a className={s.tag} href={ticket}>
                       <strong>{active.session}</strong> Linear
                       <ArrowUpRight />
                     </a>

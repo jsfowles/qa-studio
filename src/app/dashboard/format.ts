@@ -31,7 +31,6 @@ export const sessionLabel = (r: Round) =>
   ({ none: "No pull request", pr: "#" + r.session, ticket: r.session, branch: r.branch ?? r.session })[
     sessionKind(r.session)
   ];
-export const linearUrl = (key: string) => `https://linear.app/mangomint/issue/${key}`;
 export const branchPullsUrl = (project: string, branch: string) =>
   `https://github.com/${project}/pulls?q=${encodeURIComponent(`is:pr head:${branch}`)}`;
 export const sessionPath = (r: Round) => projectPath(r.project) + "/" + r.session;

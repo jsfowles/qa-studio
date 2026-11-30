@@ -1,4 +1,5 @@
-import { validWidgetSource, verifyAccess, widgetHeaders } from "../../../server/widget-access";
+import { verifyAccess, widgetHeaders } from "../../../server/widget-access";
+import { isProjectPreview } from "../../../server/projects";
 import { deployedDemoEnabled, parseDemoFeedback, parseProjectFeedback } from "../../../server/demo-feedback";
 import { saveDemoFeedback } from "../../../server/demo-storage";
 import { maxSubmissionBytes } from "../../../widget/preview-review";
@@ -7,7 +8,7 @@ import { sessionUser } from "../../auth";
 export const OPTIONS = (request: Request) => {
   const project = new URL(request.url).searchParams.get("project") || "";
   const origin = request.headers.get("origin") || "";
-  return validWidgetSource(project, origin) ? new Response(null, { status: 204, headers: widgetHeaders(origin) }) : new Response(null, { status: 403 });
+  return isProjectPreview(project, origin) ? new Response(null, { status: 204, headers: widgetHeaders(origin) }) : new Response(null, { status: 403 });
 };
 
 export const POST = async (request: Request) => {
@@ -16,13 +17,13 @@ export const POST = async (request: Request) => {
   const origin = url.origin;
   const source = request.headers.get("origin") || "";
   const project = url.searchParams.get("project");
-  const headers = project && validWidgetSource(project, source) ? widgetHeaders(source) : undefined;
+  const headers = project && isProjectPreview(project, source) ? widgetHeaders(source) : undefined;
   const reply = (status: number, body: object) => Response.json(body, {
     status, headers: { "Cache-Control": "no-store", ...headers },
   });
   let reviewer;
   if (project !== null) {
-    if (!headers) return reply(403, { error: "Invalid widget project or origin." });
+    if (!headers) return reply(403, { error: "This preview isn’t connected to that project." });
     reviewer = await verifyAccess(request, project, source);
     if (!reviewer) return reply(401, { error: "Sign in to continue." });
   } else {
