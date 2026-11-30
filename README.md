@@ -28,3 +28,21 @@ Authorize the dashboard's origins in the Google OAuth client's JavaScript origin
 Set the same variable names in Vercel for the hosted dashboard. The dashboard
 checks the session on the server. The Vercel build produces a public
 `/qa-studio.js` on the existing production domain.
+
+## Deploying
+
+Deploy from a clean `main` in this checkout, so production always matches the repo. The Vercel build compiles the widget, builds the app, and applies any new files in `migrations/`.
+
+Build a production deployment without switching the live domain to it:
+
+```bash
+vercel deploy --prod --skip-domain
+```
+
+Check the URL it prints, then make it live:
+
+```bash
+vercel promote <deployment-url>
+```
+
+To undo a release, promote the previous deployment the same way. `vercel ls --prod` lists them.
