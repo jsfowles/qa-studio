@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { Widget, type WidgetConfig } from "./components/Widget";
-import { pageUrl } from "./drafts";
+import { capturePageUrl } from "./capture";
 import { defaultBreakpoints } from "./model";
 import { ProjectWidget } from "./components/ProjectWidget";
 import { animateLayout } from "./motion";
@@ -78,7 +78,7 @@ const mountWidget = (opts: WidgetOptions = {}) => {
   };
   let page = "";
   const render = () => {
-    page = pageUrl();
+    page = capturePageUrl();
     api.pagePath = location.pathname;
     if (projectId && studio) {
       root.render(createElement(ProjectWidget, { page, project: projectId, studio, cfg }));
@@ -88,7 +88,7 @@ const mountWidget = (opts: WidgetOptions = {}) => {
 
   };
   const timer = window.setInterval(() => {
-    if (page !== pageUrl()) render();
+    if (page !== capturePageUrl()) render();
   }, 250);
   window.QAStudio = api;
   render();

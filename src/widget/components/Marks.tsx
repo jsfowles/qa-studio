@@ -20,9 +20,6 @@ export const MarkShape = ({
   const color = colors[mark.color];
   const width = Math.abs(last.x - first.x);
   const height = Math.abs(last.y - first.y);
-  const legacySquare = mark.kind === "square";
-  const boxWidth = legacySquare ? Math.min(width, height) : width;
-  const boxHeight = legacySquare ? boxWidth : height;
   const angle = Math.atan2(last.y - first.y, last.x - first.x),
     size = 12;
   const head = `${last.x - size * Math.cos(angle - 0.5)},${
@@ -39,19 +36,12 @@ export const MarkShape = ({
       strokeLinecap="round"
       strokeLinejoin="round"
     >
-      {mark.kind === "rectangle" || legacySquare ? (
+      {mark.kind === "rectangle" ? (
         <rect
-          x={last.x < first.x ? first.x - boxWidth : first.x}
-          y={last.y < first.y ? first.y - boxHeight : first.y}
-          width={boxWidth}
-          height={boxHeight}
-        />
-      ) : mark.kind === "circle" ? (
-        <ellipse
-          cx={(first.x + last.x) / 2}
-          cy={(first.y + last.y) / 2}
-          rx={Math.abs(last.x - first.x) / 2}
-          ry={Math.abs(last.y - first.y) / 2}
+          x={Math.min(first.x, last.x)}
+          y={Math.min(first.y, last.y)}
+          width={width}
+          height={height}
         />
       ) : (
         <polyline

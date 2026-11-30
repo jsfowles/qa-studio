@@ -1,4 +1,5 @@
 import { database } from "./database";
+import { roundPrompt } from "../widget/hand-off-prompt";
 import type { Annotation, FeedbackFile } from "../widget/model";
 
 export type Priority = Annotation["priority"];
@@ -64,7 +65,7 @@ const loadRound = async <S>(id: string, images: boolean, shot: (type: string, im
     ${images ? db`s.image` : db`octet_length(s.image)`} AS image
     FROM qa_comments c LEFT JOIN qa_screenshots s ON s.round_id=c.round_id AND s.comment_id=c.id
     WHERE c.round_id=${id} ORDER BY c.position`;
-  const metadata = row.export as FeedbackFile & { prompt: string };
+  const { prompt: _stored, ...metadata } = row.export as FeedbackFile & { prompt?: string };
   const annotations = items.map((r) =>
     ordered({ ...(r.annotation as Annotation), screenshot: r.image === null ? null : shot(r.content_type, r.image) }, commentKeys)
   );
@@ -73,7 +74,7 @@ const loadRound = async <S>(id: string, images: boolean, shot: (type: string, im
     ref: row.ref as string,
     session: row.session as string,
     number: row.number as number,
-    feedback: tidy({ ...metadata, batch: { ...metadata.batch, annotations } }),
+    feedback: tidy({ ...metadata, batch: { ...metadata.batch, annotations }, prompt: roundPrompt(annotations) }),
   };
 };
 export const roundExport = (id: string) =>

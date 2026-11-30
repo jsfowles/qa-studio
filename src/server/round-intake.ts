@@ -34,7 +34,7 @@ export const receiveRound = async (
 ): Promise<Receipt | null> => {
   const parsed = exportSchema.safeParse(payload);
   if (!parsed.success) return null;
-  const feedback = parsed.data;
+  const { prompt: _fromBrowser, ...feedback } = parsed.data;
   const fromPreview = (value: string) => new URL(value).origin === from.origin;
   if (
     feedback.project.id !== from.project ||

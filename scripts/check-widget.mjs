@@ -383,14 +383,7 @@ try {
       expect(item).not.toHaveProperty("screenshotNote");
       expect(item.imageFrame).toEqual({ rect: item.capture.rect });
       expect(item.imageType).toBe("upload");
-      expect(item.marks.map((m) => m.kind)).toEqual([
-        "arrow",
-        "line",
-        "rectangle",
-        "square",
-        "circle",
-        "draw",
-      ]);
+      expect(item.marks.map((m) => m.kind)).toEqual(["arrow", "line", "rectangle"]);
       const [start, end] = item.marks.find((mark) => mark.kind === "rectangle").points;
       expect([Math.abs(end.x - start.x), Math.abs(end.y - start.y)]).toEqual([60, 45]);
       expect(file.prompt).toContain("Markup: rectangle");
@@ -412,11 +405,10 @@ try {
         .first()
         .click();
       const restoredBoxes = page.locator("[data-qa-overlay] [data-mark] rect");
-      await expect(restoredBoxes).toHaveCount(2);
+      await expect(restoredBoxes).toHaveCount(1);
       await expect(restoredBoxes.nth(0)).toHaveAttribute("width", "60");
-      await expect(restoredBoxes.nth(1)).toHaveAttribute("width", "45");
-      await expect(page.locator("[data-qa-overlay] [data-mark] ellipse")).toHaveCount(1);
-      await expect(page.locator("[data-qa-overlay] [data-mark] polyline")).toHaveCount(4);
+      await expect(page.locator("[data-qa-overlay] [data-mark] ellipse")).toHaveCount(0);
+      await expect(page.locator("[data-qa-overlay] [data-mark] polyline")).toHaveCount(3);
       await page.evaluate(() => {
         window.qaSet = Storage.prototype.setItem;
         Storage.prototype.setItem = function (key, value) {
@@ -619,13 +611,12 @@ try {
         pass: true,
         anchoredArrow: true,
         lineAndRectangle: true,
-        legacyDrawingsPreserved: true,
         scopesAndRange: true,
         captureAndUpload: true,
         recordingLinkAndOldDraft: true,
         removeUndo: true,
         gapToolRemoved: true,
-        retiredGapMarksDiscarded: true,
+        retiredMarkupDiscarded: true,
         exactInlineSelection: true,
         pinsToggle: true,
         importRemoved: true,

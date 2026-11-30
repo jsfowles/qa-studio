@@ -49,12 +49,12 @@ const captureSchema = z.object({
   breakpoint: breakpointSchema,
 });
 export type Capture = z.infer<typeof captureSchema>;
-const drawingTools = ["arrow", "line", "rectangle"] as const;
+export const drawingTools = ["arrow", "line", "rectangle"] as const;
 export type DrawingTool = (typeof drawingTools)[number];
 
 const markSchema = z.object({
   id: z.uuid(),
-  kind: z.enum([...drawingTools, "square", "draw", "circle"]),
+  kind: z.enum(drawingTools),
   points: z.array(pointSchema).min(2).max(1500),
   color: z.enum(["red", "amber", "blue"]),
   frame: frameSchema.optional(),
