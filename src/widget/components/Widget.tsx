@@ -35,6 +35,7 @@ import { copyJson, useDrafts } from "../drafts";
 
 export type WidgetConfig = {
   projectId?: string;
+  review?: Pick<Project, "pr" | "branch">;
   loadEditor?: () => Annotation | undefined;
   trackEditor?: (value: Annotation | null) => void;
   brand?: { name?: string; logo?: string; accent?: string };
@@ -58,6 +59,7 @@ const parseBreakpoints = (value: unknown) => {
 };
 
 const localProject = (cfg: WidgetConfig): Project => ({
+  ...cfg.review,
   id: cfg.projectId ?? "page-feedback",
   name: cfg.brand?.name || cfg.projectId || "Page feedback",
   previewUrl: capturePageUrl(),

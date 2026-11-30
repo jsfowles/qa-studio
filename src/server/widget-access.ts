@@ -6,7 +6,7 @@ import { getAuthConfig } from "../app/auth";
 import { grow130Origin } from "../widget/preview-review";
 
 const projects: Record<string, readonly string[]> = {
-  "mangomint/mt-www": [grow130Origin],
+  "mangomint/mt-www": [grow130Origin, "https://deploy-preview-1544--mangomint-www.netlify.app"],
 };
 
 export const registered = (project: string, origin: string) =>

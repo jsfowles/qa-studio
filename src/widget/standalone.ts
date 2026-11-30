@@ -55,6 +55,7 @@ const mountWidget = (opts: WidgetOptions = {}) => {
   shadow.append(mount);
   document.body.append(host);
   const cfg: WidgetConfig = {
+    review: { pr: script?.dataset.pr?.trim() || undefined, branch: script?.dataset.branch?.trim() || undefined },
     breakpoints: opts.breakpoints || defaultBreakpoints,
     brand,
     host,
