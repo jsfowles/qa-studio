@@ -82,9 +82,6 @@ const mountWidget = (opts: WidgetOptions = {}) => {
         if (response?.status === 413) {
           throw new Error("This submission is too large. Remove an attachment and try again.");
         }
-        if (response?.status === 429) {
-          throw new Error("This demo has reached its submission limit. You can still copy your QA as JSON.");
-        }
         if (response?.status !== 201 && response?.status !== 200) {
           throw new Error("QA couldn’t be submitted. Your drafts are kept. Try again.");
         }

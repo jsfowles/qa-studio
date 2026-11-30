@@ -2,5 +2,5 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
   "outputDirectory": ".next",
-  "buildCommand": "npx --no-install next build && node scripts/setup-storage.mjs"
+  "buildCommand": "npm run build && node scripts/setup-storage.mjs"
 }
