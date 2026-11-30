@@ -88,6 +88,7 @@ export const imageLimit = 2_000_000;
 
 /**
  * Sets the image for one comment of a round, when the same reviewer sent that round for that project in the last day.
+ * An image already there is replaced only until the round is handed off.
  * False when there is no such comment.
  */
 export const attachImage = async (
@@ -101,6 +102,7 @@ export const attachImage = async (
       AND r.reviewer_email IS NOT DISTINCT FROM ${reviewer.email} AND r.created_at > now() - interval '1 day'`;
   if (!found) return false;
   await db`INSERT INTO qa_screenshots VALUES (${target.round},${target.comment},${image.type},${image.bytes})
-    ON CONFLICT (round_id,comment_id) DO UPDATE SET content_type=excluded.content_type, image=excluded.image`;
+    ON CONFLICT (round_id,comment_id) DO UPDATE SET content_type=excluded.content_type, image=excluded.image
+    WHERE (SELECT handed_at IS NULL FROM qa_rounds WHERE id=excluded.round_id)`;
   return true;
 };

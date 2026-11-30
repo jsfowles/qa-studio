@@ -7,25 +7,34 @@ const folder = new URL("../migrations/", import.meta.url);
 
 /** Applies each file in migrations/ once, in name order, and returns the names it applied. */
 export const migrate = async (db) => {
-  const files = (await readdir(folder)).filter((name) => name.endsWith(".sql")).sort();
-  return db.begin(async (tx) => {
-    // Two builds at once must not both apply the same file.
-    await tx`SELECT pg_advisory_xact_lock(hashtext('qa_migrations'))`;
-    await tx`CREATE TABLE IF NOT EXISTS qa_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`;
-    const applied = new Set((await tx`SELECT name FROM qa_migrations`).map((row) => row.name));
-    const pending = files.filter((name) => !applied.has(name));
-    for (const name of pending) {
+  // Two builds at once must not both apply the same file, so every step holds the same lock.
+  const locked = (work) =>
+    db.begin(async (tx) => {
+      await tx`SELECT pg_advisory_xact_lock(hashtext('qa_migrations'))`;
+      return work(tx);
+    });
+  await locked((tx) => tx`CREATE TABLE IF NOT EXISTS qa_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`);
+  const applied = [];
+  for (const name of (await readdir(folder)).filter((file) => file.endsWith(".sql")).sort()) {
+    // One transaction per file, so a file's table locks are released before the next file starts.
+    const ran = await locked(async (tx) => {
+      const [done] = await tx`SELECT 1 FROM qa_migrations WHERE name = ${name}`;
+      if (done) return false;
       await tx.unsafe(await readFile(new URL(name, folder), "utf8")).simple();
       await tx`INSERT INTO qa_migrations (name) VALUES (${name})`;
-    }
-    return pending;
-  });
+      return true;
+    });
+    if (ran) applied.push(name);
+  }
+  return applied;
 };
 
 const runDirectly = Boolean(process.argv[1]) && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href;
 if (runDirectly) {
-  if (!process.env.DATABASE_URL || !(process.env.VERCEL_ENV === "production" || process.argv.includes("--apply"))) {
+  if (!(process.env.VERCEL_ENV === "production" || process.argv.includes("--apply"))) {
     console.log("Storage setup skipped: it runs for production builds, or with --apply.");
+  } else if (!process.env.DATABASE_URL) {
+    console.log("Storage setup skipped: DATABASE_URL is not set.");
   } else {
     const db = postgres(process.env.DATABASE_URL, { max: 1 });
     try {

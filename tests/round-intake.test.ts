@@ -105,6 +105,11 @@ it("adds an image that arrives after its comment, from the reviewer who sent the
 
   expect((await roundComments(receipt!.id)).map((comment) => comment.image)).toEqual([true, false]);
   expect((await roundExport(receipt!.id))?.feedback.batch.annotations[0].screenshot).toBe(pngImage);
+
+  const { database } = await import("../src/server/database");
+  await database()`UPDATE qa_rounds SET handed_at=now() WHERE id=${receipt!.id}`;
+  await attachImage(target, reviewer, { type: "image/jpeg", bytes: Buffer.from("sent after hand-off") });
+  expect((await roundExport(receipt!.id))?.feedback.batch.annotations[0].screenshot).toBe(pngImage);
 });
 
 it("refuses an export that is not from the preview it was sent from", async () => {

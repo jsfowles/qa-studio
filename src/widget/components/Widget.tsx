@@ -453,7 +453,10 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
     void cfg.connection.returnedFromSignIn().then((result) => {
       if (!current) return;
       if (result === "signed-in") sendAfterSignIn();
-      else if (result === "failed") setError("Sign-in didn’t finish. Submit QA to try again.");
+      else if (result === "failed") {
+        dispatch({ type: "panel", open: true });
+        setError("Sign-in didn’t finish. Submit QA to try again.");
+      }
     });
     return () => {
       current = false;

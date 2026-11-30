@@ -115,7 +115,8 @@ export class DraftStore {
   isPersisted(current: Annotation[]) {
     if (!this.storage) return false;
     try {
-      return sameSnapshot(current, this.read());
+      const disk = new Map(this.read().map((item) => [item.id, item]));
+      return current.every((item) => sameSnapshot(disk.get(item.id), item));
     } catch {
       return false;
     }
