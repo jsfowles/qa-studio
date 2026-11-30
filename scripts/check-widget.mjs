@@ -1,0 +1,651 @@
+import { createServer } from "node:http";
+import { readFile, writeFile, mkdir } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { chromium, webkit, expect } from "@playwright/test";
+
+const out = process.env.QA_CHECK_DIR || join(tmpdir(), "qa-studio-checks");
+await mkdir(out, { recursive: true });
+const bundle = await readFile(
+  new URL("../dist/standalone/qa-studio.js", import.meta.url)
+);
+const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Review fixture</title>
+<style>body{margin:0;background:#fbfaf8;color:#273144;font:16px system-ui}main{width:min(80vw,1000px);margin:80px auto}article{box-sizing:border-box;height:120px;padding:20px;border:1px solid #ddd;background:white}article+article{margin-top:40px}h1{font-size:22px;margin:0}p{margin:0}body{min-height:1600px}@media(max-width:600px){main{width:calc(100% - 32px);margin-top:40px}}</style></head><body><main id="qa-demo"><article id="first" tabindex="0"><h1>First block</h1></article><article id="second" tabindex="0"><p>Second block</p></article><section style="margin-top:100px"><h2 id="layout-heading" style="margin:0 0 60px;font-size:32px;line-height:40px"><span id="layout-text" style="position:relative;top:5px">A heading that wraps onto several lines on a narrow screen</span></h2><article id="layout-card">Card</article><h2 style="margin:60px 0"><span id="partial-text">Partial</span> heading text</h2><h2 style="margin:60px 0"><a href="#first"><span id="linked-text">Linked heading text</span></a></h2></section></main><script defer src="/qa-studio.js"></script></body></html>`;
+const server = createServer((req, res) => {
+  if (req.url === "/favicon.ico") {
+    res.writeHead(204);
+    res.end();
+    return;
+  }
+  const js = req.url === "/qa-studio.js";
+  res.setHeader("Content-Type", js ? "text/javascript" : "text/html");
+  res.end(js ? bundle : html);
+});
+await new Promise((done) => server.listen(0, "127.0.0.1", done));
+const url = `http://127.0.0.1:${server.address().port}/prototype/`;
+const results = [];
+const points = (value) => value.split(" ").map((p) => p.split(",").map(Number));
+try {
+  for (const [engine, type] of [
+    ["chrome", chromium],
+    ["webkit", webkit],
+  ]) {
+    const browser = await type.launch({
+      headless: true,
+      ...(engine === "chrome" ? { channel: "chrome" } : {}),
+    });
+    try {
+      // Geometry is checked at rest, so these pages ask for reduced motion. Motion has its own check below.
+      const ctx = await browser.newContext({
+        viewport: { width: 1284, height: 1000 },
+        reducedMotion: "reduce",
+      });
+      await ctx.addInitScript(() =>
+        Object.defineProperty(navigator, "clipboard", {
+          configurable: true,
+          value: {
+            writeText: async (text) => {
+              if (window.qaCopyFail) throw new Error("Clipboard blocked");
+              window.qaCopy = text;
+            },
+          },
+        })
+      );
+      const page = await ctx.newPage(),
+        errors = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      await page.goto(url);
+      const panel = page.getByRole("complementary", { name: "QA Studio" });
+      const rail = panel.getByRole("toolbar", { name: "QA Studio toolbar" });
+      const drafts = panel.getByRole("region", { name: "Drafts", exact: true });
+      const draftItems = panel.locator("#qa-drafts-panel ol > li");
+      const more = panel.getByRole("group", { name: "More tools", exact: true });
+      const moreButton = rail.getByRole("button", { name: "More tools", exact: true });
+      async function openDrafts(surface = panel) {
+        const button = surface.getByRole("button", { name: /^Drafts/ });
+        if (await button.getAttribute("aria-expanded") !== "true") await button.click();
+      }
+      const draftsButton = rail.getByRole("button", { name: /^Drafts/ });
+      const gapButton = rail.getByRole("button", { name: "Measure gap", exact: true });
+      await expect(rail).toBeVisible();
+      await expect(gapButton).toHaveCount(0);
+      const commentButton = rail.getByRole("button", { name: "Comment", exact: true });
+      await expect(commentButton).toHaveAttribute("aria-keyshortcuts", "C");
+      const shortcutHint = commentButton.locator("kbd");
+      await expect(shortcutHint).toBeVisible();
+      await expect(shortcutHint).toHaveText("C");
+      await commentButton.focus();
+      await page.keyboard.press("ArrowRight");
+      await expect(moreButton).toBeFocused();
+      await expect(draftsButton).toHaveCount(0);
+      await expect(drafts).toBeHidden();
+      const copy = drafts.getByRole("button", { name: "Copy JSON", exact: true });
+      await expect(copy).toHaveCount(0);
+      await moreButton.focus();
+      await page.keyboard.press("Enter");
+      await expect(more.getByRole("button", { name: "Hide pins", exact: true })).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(moreButton).toBeFocused();
+      await page.keyboard.press("ControlOrMeta+Period");
+      await expect(page.getByRole("button", { name: "Open QA Studio" })).toBeFocused();
+      await page.keyboard.press("c");
+      await expect(page.getByRole("button", { name: "Open QA Studio" })).toBeFocused();
+      await page.keyboard.press("ControlOrMeta+Period");
+      await expect(moreButton).toBeFocused();
+      const copyExport = async () => {
+        await openDrafts();
+        await copy.click();
+        await expect(drafts.getByRole("status")).toHaveText("JSON copied.");
+        return page.evaluate(() => JSON.parse(window.qaCopy));
+      };
+
+      await expect(
+        panel.getByRole("button", { name: "Spacing", exact: true })
+      ).toHaveCount(0);
+      await page.evaluate(() => {
+        const input = document.createElement("input");
+        input.id = "shortcut-input";
+        const editor = document.createElement("div");
+        editor.id = "shortcut-editor";
+        editor.contentEditable = "true";
+        document.body.prepend(input, editor);
+      });
+      const hostInput = page.locator("#shortcut-input");
+      const hostEditor = page.locator("#shortcut-editor");
+      await hostInput.press("c");
+      await expect(hostInput).toHaveValue("c");
+      await hostEditor.press("c");
+      await expect(hostEditor).toHaveText("c");
+      await page.evaluate(() => {
+        document.getElementById("shortcut-input").remove();
+        document.getElementById("shortcut-editor").remove();
+      });
+      await page.keyboard.press("Control+c");
+      await expect(panel.getByRole("button", { name: "Comment", exact: true })).toBeVisible();
+      await page.keyboard.press("c");
+      await expect(panel.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
+      await page.locator("#first").click({ position: { x: 100, y: 90 } });
+      await expect(panel.getByRole("heading", { name: "Add comment", exact: true })).toBeVisible();
+      const editingRail = panel.locator('[role="toolbar"]');
+      await expect(editingRail).toBeVisible();
+      await expect(editingRail).toHaveAttribute("inert", "");
+      const editorBox = await panel.locator("#qa-comment-panel").boundingBox();
+      const railBox = await editingRail.boundingBox();
+      expect(railBox.y - (editorBox.y + editorBox.height)).toBeGreaterThan(0);
+      await expect(panel.getByRole("button", { name: "Back", exact: true })).toHaveCount(0);
+      await expect(panel.getByRole("button", { name: "Reselect", exact: true })).toBeVisible();
+      await panel
+        .locator("#qa-comment")
+        .fill("Align this block across the selected sizes.");
+      const desktop = panel.getByRole("button", { name: "Desktop", exact: true });
+      const mobileChoice = panel.getByRole("button", { name: "Mobile", exact: true });
+      const tablet = panel.getByRole("button", { name: "Tablet", exact: true });
+      const from = panel.getByRole("spinbutton", { name: "From width" });
+      const to = panel.getByRole("spinbutton", { name: "To width" });
+      await expect(desktop).toHaveAttribute("aria-pressed", "true");
+      await expect(desktop).toBeDisabled();
+      await expect(mobileChoice).toHaveText("");
+      await expect(from).toHaveValue("");
+      await expect(to).toHaveValue("");
+      const [appliesTo, widthRange] = await panel.locator("#qa-scope fieldset").evaluateAll(
+        (fields) => fields.map((field) => field.getBoundingClientRect().toJSON())
+      );
+      expect(Math.abs(widthRange.top - appliesTo.top)).toBeLessThan(0.5);
+      expect(widthRange.left).toBeGreaterThanOrEqual(appliesTo.right + 12);
+      await mobileChoice.press("Space");
+      await tablet.click();
+      await expect(mobileChoice).toHaveAttribute("aria-pressed", "true");
+      await expect(tablet).toHaveAttribute("aria-pressed", "true");
+      await desktop.click();
+      await expect(desktop).toHaveAttribute("aria-pressed", "false");
+      await mobileChoice.click();
+      await expect(tablet).toBeDisabled();
+      await desktop.click();
+      await mobileChoice.click();
+      await expect(tablet).toHaveAttribute("aria-pressed", "true");
+      await from.fill("360");
+      await to.fill("1800");
+      await panel.getByRole("button", { name: "High", exact: true }).click();
+      const box = await page.locator("#first").boundingBox();
+      await panel.getByRole("button", { name: "Arrow", exact: true }).click();
+      await page.mouse.move(box.x + 20, box.y + 100);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 200, box.y + 60);
+      await page.mouse.up();
+      const arrow = page.locator("[data-qa-overlay] [data-mark] polyline").first();
+      const first = points(await arrow.getAttribute("points"));
+      await page.setViewportSize({ width: 1700, height: 1000 });
+      await expect
+        .poll(async () => {
+          const at = await page.locator("#first").boundingBox();
+          const line = points(await arrow.getAttribute("points"));
+          return Math.abs(line[1][0] - (at.x + at.width * (200 / box.width)));
+        })
+        .toBeLessThan(1);
+      expect(points(await arrow.getAttribute("points"))[1][0]).not.toBe(
+        first[1][0]
+      );
+      await page.setViewportSize({ width: 700, height: 1000 });
+      await expect
+        .poll(async () => {
+          const at = await page.locator("#first").boundingBox(),
+            line = points(await arrow.getAttribute("points"));
+          return Math.abs(line[1][0] - (at.x + at.width * (200 / box.width)));
+        })
+        .toBeLessThan(1);
+      await page.setViewportSize({ width: 1284, height: 1000 });
+      const current = await page.locator("#first").boundingBox();
+      await panel.getByRole("button", { name: "Line", exact: true }).click();
+      await page.keyboard.down("Shift");
+      await page.mouse.move(current.x + 40, current.y + 70);
+      await page.mouse.down();
+      await page.mouse.move(current.x + 120, current.y + 90);
+      await page.mouse.up();
+      await page.keyboard.up("Shift");
+      const line = points(
+        await page
+          .locator("[data-qa-overlay] [data-mark]")
+          .nth(1)
+          .locator("polyline")
+          .getAttribute("points")
+      );
+      expect(Math.abs(line[0][1] - line[1][1])).toBeLessThan(0.1);
+      for (const name of ["Draw", "Circle"]) {
+        await expect(panel.getByRole("button", { name, exact: true })).toHaveCount(0);
+      }
+      await panel.getByRole("button", { name: "Rectangle", exact: true }).click();
+      await page.mouse.move(current.x + 360, current.y + 75);
+      await page.mouse.down();
+      await page.mouse.move(current.x + 300, current.y + 30);
+      const rectangle = page.locator("[data-qa-overlay] [data-mark] rect");
+      await expect(rectangle).toHaveAttribute("width", "60");
+      await expect(rectangle).toHaveAttribute("height", "45");
+      await page.keyboard.down("Shift");
+      await expect(rectangle).toHaveAttribute("height", "60");
+      await page.keyboard.up("Shift");
+      await expect(rectangle).toHaveAttribute("height", "45");
+      await page.mouse.up();
+      await expect(rectangle).toHaveAttribute("width", "60");
+      await expect(rectangle).toHaveAttribute("height", "45");
+      await expect(
+        panel.getByRole("button", { name: "Measure", exact: true })
+      ).toHaveCount(0);
+      const attach = panel.getByRole("button", { name: "Attach", exact: true });
+      const attachments = panel.getByRole("group", { name: "Attachments", exact: true });
+      const composerFields = panel.locator("#qa-scope");
+      await expect(attachments).toBeHidden();
+      await expect.poll(() => panel.locator("#qa-comment-panel").evaluate(
+        (node) => node.getAnimations().length
+      )).toBe(0);
+      const scopeBeforeAttach = await composerFields.boundingBox();
+      await expect(composerFields).toHaveCSS("opacity", "1");
+      await attach.click();
+      await expect(attachments).toBeVisible();
+      expect(await composerFields.boundingBox()).toEqual(scopeBeforeAttach);
+      await expect(composerFields).toHaveCSS("opacity", "0.36");
+      await expect(composerFields).toHaveCSS("filter", "none");
+      await expect(attachments).toHaveCSS("filter", "none");
+      await expect(attachments.locator('input[type="file"]')).toHaveCount(1);
+      await page.keyboard.down("Escape");
+      await expect(attachments).toBeHidden();
+      await expect(attach).toBeFocused();
+      await page.keyboard.down("Escape");
+      await expect(panel.getByRole("heading", { name: "Add comment" })).toBeVisible();
+      await page.keyboard.up("Escape");
+      await attach.click();
+      await panel
+        .getByRole("button", { name: "Capture element", exact: true })
+        .click();
+      const capture = panel.getByRole("img", { name: "Captured element and markup", exact: true });
+      await expect(capture).toBeVisible({ timeout: 20000 });
+      await expect(attachments).toBeHidden();
+      await expect(panel.locator("#qa-image-preview")).toBeFocused();
+      const attachmentStatus = panel.locator('footer:has(> [role="status"])').filter({ hasText: "Image attached" });
+      await expect(attachmentStatus).toHaveCSS("opacity", "1");
+      await expect(capture.locator("[data-mark]")).toHaveCount(3);
+      await expect(capture.locator("[data-mark] rect")).toHaveCount(1);
+      await expect(capture.locator("[data-mark] polyline")).toHaveCount(3);
+      await expect(capture).toBeInViewport({ ratio: 1 });
+      const captured = await capture.locator("image").getAttribute("href");
+      expect(captured).toMatch(/^data:image\/jpeg;base64,/);
+      const png = Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a1ioAAAAASUVORK5CYII=",
+        "base64"
+      );
+      await attach.click();
+      await expect(attachments).toBeVisible();
+      await panel.getByRole("button", { name: "Upload image", exact: true }).setInputFiles({
+        name: "reference.png",
+        mimeType: "image/png",
+        buffer: png,
+      });
+      await expect
+        .poll(() => panel.getByAltText("Attached image").getAttribute("src"))
+        .not.toBe(captured);
+      await panel
+        .getByLabel("Recording link", { exact: true })
+        .fill("https://example.com/recording");
+      await page.keyboard.press("Control+Enter");
+      await expect(attachments).toBeVisible();
+      await page.keyboard.press("Escape");
+      const comment = panel.locator("#qa-comment");
+      const commentText = await comment.inputValue();
+      await comment.evaluate((field) => {
+        field.setSelectionRange(field.value.length, field.value.length);
+      });
+      await comment.press("Enter");
+      await expect(comment).toHaveValue(commentText + "\n");
+      await comment.fill(commentText);
+      await comment.press("Control+Enter");
+      await expect(drafts).toBeHidden();
+      await openDrafts();
+      await expect(draftItems).toHaveCount(1);
+      await expect(panel.getByRole("button", { name: /^Remove/ })).toHaveCount(
+        0
+      );
+      await panel.getByRole("button", { name: /^Edit comment \d+$/ }).click();
+      await panel
+        .getByRole("button", { name: "Remove comment", exact: true })
+        .click();
+      await expect(draftItems).toHaveCount(0);
+      await panel.getByRole("button", { name: "Undo", exact: true }).click();
+      await expect(draftItems).toHaveCount(1);
+      // A draft can also be deleted from its card, with the same undo.
+      await openDrafts();
+      await panel.getByRole("button", { name: "Delete comment 1", exact: true }).click();
+      await expect(draftItems).toHaveCount(0);
+      await expect(panel.getByRole("button", { name: "Undo", exact: true })).toBeFocused();
+      await panel.getByRole("button", { name: "Undo", exact: true }).click();
+      await expect(draftItems).toHaveCount(1);
+      await commentButton.click();
+      await page.locator("#second").click({ position: { x: 100, y: 90 } });
+      await panel.locator("#qa-comment").fill("Adjust the second card.");
+      await panel.getByRole("button", { name: "Save comment", exact: true }).click();
+      await expect(draftItems).toHaveCount(2);
+
+      // Reproduce drafts saved before the capture and drawing changes.
+      await page.evaluate(() => {
+        const key = Object.keys(localStorage).find((name) => name.startsWith("qa-studio:file:"));
+        const saved = JSON.parse(localStorage.getItem(key));
+        const [first, second] = saved.drafts.map(({ capture }) => capture);
+        saved.drafts[0].screenshotNote = "Uploaded reference image.";
+        saved.drafts[0].imageFrame = { rect: first.rect, viewport: first.viewport };
+        Object.assign(second, {
+          styles: { display: "block" },
+          parent: { element: "main", selector: "main", styles: { display: "grid" } },
+          pseudos: [{ name: "::before", styles: { display: "inline" } }],
+        });
+        const x = first.rect.x + first.rect.width / 2;
+        const measurement = {
+          id: crypto.randomUUID(),
+          kind: "measure",
+          color: "amber",
+          label: "40px vertical gap",
+          points: [{ x, y: first.rect.y + first.rect.height }, { x, y: second.rect.y }],
+          anchors: [first, second].map(({ selector, rect }) => ({ selector, rect })),
+          frame: second.viewport,
+        };
+        saved.drafts[0].videoFile = {
+          id: crypto.randomUUID(),
+          name: "old-recording.mp4",
+          size: 1024,
+          type: "video/mp4",
+        };
+        saved.drafts[0].marks.push(measurement);
+        const rectangle = saved.drafts[0].marks.find((mark) => mark.kind === "rectangle");
+        for (const kind of ["square", "circle", "draw"]) {
+          saved.drafts[0].marks.push({ ...rectangle, id: crypto.randomUUID(), kind });
+        }
+        saved.drafts[1].marks.push({ ...measurement, id: crypto.randomUUID() });
+        localStorage.setItem(key, JSON.stringify(saved));
+      });
+      await page.reload();
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await expect(page.getByRole("button", { name: /^Comment \d+,/ })).toHaveCount(2);
+      await page.getByRole("button", { name: /Comment 2, .*Adjust the second card/ }).click();
+      await expect(panel.locator("#qa-comment")).toBeFocused();
+      await expect(panel.locator("#qa-comment")).toHaveValue("Adjust the second card.");
+      await expect(page.locator("[data-qa-overlay] [data-mark]")).toHaveCount(0);
+      await panel.getByRole("button", { name: "Cancel", exact: true }).click();
+      const file = await copyExport();
+      await expect(draftItems).toHaveCount(2);
+      const item = file.batch.annotations.find((a) => a.video);
+      expect(item.targets).toEqual({
+        breakpoints: ["tablet", "desktop", "mobile"],
+        min: 360,
+        max: 1800,
+      });
+      expect(item.capture.viewport.width).toBe(1284);
+      expect(item.video).toBe("https://example.com/recording");
+      expect(item).not.toHaveProperty("videoFile");
+      expect(file.prompt).toContain("Recording: https://example.com/recording");
+      expect(file.prompt).not.toContain("old-recording.mp4");
+      expect(item).not.toHaveProperty("screenshotNote");
+      expect(item.imageFrame).toEqual({ rect: item.capture.rect });
+      expect(item.imageType).toBe("upload");
+      expect(item.marks.map((m) => m.kind)).toEqual([
+        "arrow",
+        "line",
+        "rectangle",
+        "square",
+        "circle",
+        "draw",
+      ]);
+      const [start, end] = item.marks.find((mark) => mark.kind === "rectangle").points;
+      expect([Math.abs(end.x - start.x), Math.abs(end.y - start.y)]).toEqual([60, 45]);
+      expect(file.prompt).toContain("Markup: rectangle");
+      expect(item.marks.every((m) => m.anchors?.length)).toBe(true);
+      const restored = file.batch.annotations.find(
+        (a) => a.comment === "Adjust the second card."
+      );
+      expect(restored.capture.selector).toBe("#second");
+      expect(restored.capture.viewport.width).toBe(1284);
+      for (const capture of [item.capture, restored.capture]) {
+        for (const key of ["styles", "parent", "pseudos"]) {
+          expect(capture).not.toHaveProperty(key);
+        }
+      }
+      expect(restored.marks).toEqual([]);
+      expect(file.prompt).not.toContain("Markup: measure");
+      await panel
+        .getByRole("button", { name: /^Edit comment \d+$/ })
+        .first()
+        .click();
+      const restoredBoxes = page.locator("[data-qa-overlay] [data-mark] rect");
+      await expect(restoredBoxes).toHaveCount(2);
+      await expect(restoredBoxes.nth(0)).toHaveAttribute("width", "60");
+      await expect(restoredBoxes.nth(1)).toHaveAttribute("width", "45");
+      await expect(page.locator("[data-qa-overlay] [data-mark] ellipse")).toHaveCount(1);
+      await expect(page.locator("[data-qa-overlay] [data-mark] polyline")).toHaveCount(4);
+      await page.evaluate(() => {
+        window.qaSet = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (key, value) {
+          if (key.startsWith("qa-studio:file:"))
+            throw new DOMException("Full", "QuotaExceededError");
+          return window.qaSet.call(this, key, value);
+        };
+      });
+      await panel
+        .getByRole("button", { name: "Remove comment", exact: true })
+        .click();
+      await expect(panel.getByRole("alert")).toContainText(
+        "Browser storage is full"
+      );
+      await page.evaluate(() => {
+        Storage.prototype.setItem = window.qaSet;
+      });
+      await panel.getByRole("button", { name: "Cancel", exact: true }).click();
+      await expect(draftItems).toHaveCount(2);
+      await expect(page.getByRole("button", { name: /^Comment \d+,/ })).toHaveCount(2);
+      await moreButton.click();
+      await more.getByRole("button", { name: "Hide pins", exact: true }).click();
+      await expect(page.getByRole("button", { name: /^Comment \d+,/ })).toHaveCount(0);
+      await expect(draftItems).toHaveCount(2);
+      await page.reload();
+      await expect(rail).toBeVisible();
+      await expect(page.getByRole("button", { name: /^Comment \d+,/ })).toHaveCount(0);
+      await moreButton.click();
+      await more.getByRole("button", { name: "Show pins", exact: true }).click();
+      await expect(
+        panel.getByRole("button", { name: "Import JSON", exact: true })
+      ).toHaveCount(0);
+      await expect(panel.locator("#qa-import, #qa-import-file")).toHaveCount(0);
+      await page.setViewportSize({ width: 390, height: 844 });
+      // Keep the first target in view if the browser restored a scroll position on reload.
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await expect(page.getByRole("button", { name: /^Comment \d+,/ })).toHaveCount(1);
+      await page.setViewportSize({ width: 340, height: 844 });
+      await expect(page.getByRole("button", { name: /^Comment \d+,/ })).toHaveCount(0);
+      const mobile = await browser.newPage({
+        reducedMotion: "reduce",
+        viewport: { width: 390, height: 844 },
+        isMobile: true,
+        hasTouch: true,
+      });
+      await mobile.goto(url);
+      await expect(mobile.getByRole("complementary")).toHaveCount(0);
+      await mobile
+        .getByRole("button", { name: "Open QA Studio", exact: true })
+        .click();
+      const small = mobile.getByRole("complementary", { name: "QA Studio" });
+      await expect(small.getByRole("toolbar")).toBeVisible();
+      await expect(small.getByRole("region", { name: "Drafts", exact: true })).toBeHidden();
+      const mobileComment = small.getByRole("button", { name: "Comment", exact: true });
+      await expect(mobileComment.locator("kbd")).toBeHidden();
+      await mobileComment.click();
+      await mobile.locator("#first").click({ position: { x: 100, y: 90 } });
+      await small.locator("#qa-comment").fill("Mobile review");
+      expect((await small.locator("#qa-comment-panel").boundingBox()).height).toBeLessThanOrEqual(406);
+      await mobile.screenshot({ path: join(out, `mobile-${engine}.png`) });
+      await expect(small.locator("#qa-import, #qa-import-file")).toHaveCount(0);
+      for (const width of [320, 768]) {
+        await mobile.setViewportSize({ width, height: 900 });
+        const controls = small.locator(
+          '[aria-label="Markup and attachments"] button, #qa-scope button, #qa-scope input'
+        );
+        const boxes = await controls.evaluateAll((nodes) =>
+          nodes.map((node) => {
+            const { width, height, left, right } = node.getBoundingClientRect();
+            const body = node.closest("#qa-comment-form").parentElement.getBoundingClientRect();
+            return { width, height, left, right, bodyLeft: body.left, bodyRight: body.right };
+          })
+        );
+        expect(boxes).toHaveLength(10);
+        expect(boxes.every((box) =>
+          box.width >= 44 && box.height >= 44 &&
+          box.left >= box.bodyLeft && box.right <= box.bodyRight
+        )).toBe(true);
+      }
+      await mobile.close();
+      await page.setViewportSize({ width: 1284, height: 1000 });
+      for (const width of [1284, 390]) {
+        await page.setViewportSize({ width, height: 1000 });
+        for (const selector of ["#layout-text", "#partial-text", "#linked-text"]) {
+          await commentButton.click();
+          const target = page.locator(selector);
+          await target.hover();
+          const frame = await target.boundingBox();
+          expect((await page.locator("[data-qa-outline]").boundingBox()).height).toBeCloseTo(frame.height, 1);
+          await page.keyboard.press("Escape");
+          await expect(commentButton).toBeFocused();
+        }
+      }
+      await page.setViewportSize({ width: 1284, height: 1000 });
+      const storageBefore = await page.evaluate(() => ({ ...localStorage }));
+      const requests = [];
+      page.on("request", (request) => requests.push(request.url()));
+      const firstExport = await copyExport();
+      expect(firstExport.batch.annotations).toHaveLength(2);
+      await expect(rail.getByRole("button", { name: "Copy JSON", exact: true })).toHaveCount(0);
+      await expect(drafts.getByRole("textbox", { name: "JSON", exact: true })).toHaveCount(0);
+      expect(firstExport.prompt).toContain("## Comments");
+      expect(firstExport.prompt).toContain(firstExport.batch.annotations[0].comment);
+      expect(firstExport.prompt).toContain(firstExport.batch.annotations[0].capture.selector);
+      await expect(drafts.getByRole("status")).toHaveText("JSON copied.");
+      await expect(draftItems).toHaveCount(2);
+      expect(await page.evaluate(() => ({ ...localStorage }))).toEqual(storageBefore);
+      expect(requests).toEqual([]);
+
+      await page.evaluate(() => { window.qaCopyFail = true; });
+      await copy.click();
+      const exportView = panel.getByRole("region", { name: "JSON export", exact: true });
+      await expect(exportView.getByRole("alert")).toHaveText("Couldn’t copy automatically. Copy the selected text.");
+      await expect(drafts).toBeHidden();
+      const textbox = exportView.getByRole("textbox", { name: "JSON", exact: true });
+      await expect(textbox).toBeFocused();
+      const manual = await textbox.inputValue();
+      expect(JSON.parse(manual).batch.annotations).toEqual(firstExport.batch.annotations);
+      expect(await textbox.evaluate((field) => field.selectionEnd - field.selectionStart))
+        .toBe(manual.length);
+      await exportView.getByRole("button", { name: "Back to drafts" }).click();
+      await expect(drafts).toBeVisible();
+      await expect(draftItems).toHaveCount(2);
+      await expect(drafts.getByRole("textbox", { name: "JSON", exact: true })).toHaveCount(0);
+
+      await page.evaluate(() => { window.qaCopyFail = false; });
+      await moreButton.click();
+      await more.getByRole("button", { name: "View JSON", exact: true }).click();
+      await expect(textbox).toBeFocused();
+      const viewed = await textbox.inputValue();
+      await exportView.getByRole("button", { name: "Copy JSON", exact: true }).click();
+      await expect(exportView.getByRole("status")).toHaveText("JSON copied.");
+      expect(await page.evaluate(() => window.qaCopy)).toBe(viewed);
+      await exportView.getByRole("button", { name: "Back to drafts" }).click();
+
+      const other = await ctx.newPage();
+      await other.goto(url + "other/");
+      const otherPanel = other.getByRole("complementary", { name: "QA Studio" });
+      await otherPanel.getByRole("button", { name: "Comment", exact: true }).click();
+      await other.locator("#first").click({ position: { x: 100, y: 90 } });
+      await otherPanel.locator("#qa-comment").fill("Another page, same export");
+      await otherPanel.getByRole("button", { name: "Save comment", exact: true }).click();
+      await expect(draftsButton).toHaveAccessibleName("Drafts 3");
+      const allPages = await copyExport();
+      expect(allPages.batch.annotations).toHaveLength(3);
+      expect(allPages.batch.annotations.some((item) => item.comment === "Another page, same export")).toBe(true);
+      await other.close();
+
+      await page.reload();
+      await expect(draftsButton).toHaveAccessibleName("Drafts 3");
+      await openDrafts();
+      const late = await ctx.newPage();
+      await late.goto(url);
+      const latePanel = late.getByRole("complementary", { name: "QA Studio" });
+      await openDrafts(latePanel);
+      // A genuine competing edit must still block replacement.
+      await latePanel.getByRole("button", { name: /^Edit comment \d+$/ }).first().click();
+      await latePanel.locator("#qa-comment").fill("Keep this conflicting edit open");
+      await openDrafts();
+      await panel.getByRole("button", { name: /^Edit comment \d+$/ }).first().click();
+      await panel.locator("#qa-comment").fill("A different saved edit");
+      await panel.getByRole("button", { name: "Save comment", exact: true }).click();
+      await latePanel.getByRole("button", { name: "Save comment", exact: true }).click();
+      await expect(latePanel.getByRole("alert")).toContainText("This comment changed in another tab");
+      await expect(latePanel.locator("#qa-comment")).toHaveValue("Keep this conflicting edit open");
+      await expect(panel.locator("#qa-drafts-panel ol")).toContainText("A different saved edit");
+      await late.close();
+      await drafts.screenshot({ path: join(out, `panel-${engine}.png`) });
+      await writeFile(
+        join(out, `export-${engine}.json`),
+        JSON.stringify(file, null, 2)
+      );
+      // Comment and Cancel share a footprint even with motion enabled.
+      const moving = await browser.newPage({ viewport: { width: 1284, height: 1000 } });
+      moving.on("pageerror", (e) => errors.push(e.message));
+      await moving.goto(url);
+      const movingRail = moving.getByRole("toolbar", { name: "QA Studio toolbar" });
+      const atRest = async () => {
+        await moving.waitForFunction(() => {
+          const shadow = document.getElementById("qa-studio-root").shadowRoot;
+          return !shadow.getAnimations().length && !shadow.querySelector("[data-motion-busy]") &&
+            !shadow.querySelector("[inert][aria-hidden] > *");
+        });
+        return movingRail.boundingBox();
+      };
+      await expect(movingRail).toBeVisible();
+      const idleRail = await atRest();
+      await moving.getByRole("button", { name: "Comment", exact: true }).click();
+      const pickingRail = await atRest();
+      expect(pickingRail).toEqual(idleRail);
+      const title = moving.locator("#first h1");
+      await title.hover();
+      await expect.poll(() => moving.locator("[data-qa-outline]").boundingBox()).toEqual(await title.boundingBox());
+      await moving.keyboard.press("Escape");
+      expect((await atRest()).width).toBeCloseTo(idleRail.width, 0);
+      await moving.close();
+      expect(errors).toEqual([]);
+      results.push({
+        engine,
+        pass: true,
+        anchoredArrow: true,
+        lineAndRectangle: true,
+        legacyDrawingsPreserved: true,
+        scopesAndRange: true,
+        captureAndUpload: true,
+        recordingLinkAndOldDraft: true,
+        removeUndo: true,
+        gapToolRemoved: true,
+        retiredGapMarksDiscarded: true,
+        exactInlineSelection: true,
+        pinsToggle: true,
+        importRemoved: true,
+        failedDeletePreservesComment: true,
+        copyKeepsDrafts: true,
+        clipboardFailure: true,
+        crossPageExport: true,
+        noNetworkOnCopy: true,
+        competingEditRejected: true,
+        compactMobile: true,
+        layoutMotion: true,
+        deleteFromList: true,
+        errors,
+      });
+    } finally {
+      await browser.close();
+    }
+  }
+} finally {
+  await new Promise((done) => server.close(done));
+}
+await writeFile(join(out, "checks.json"), JSON.stringify(results, null, 2));
+console.log(JSON.stringify({ out, results }, null, 2));

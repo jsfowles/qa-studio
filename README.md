@@ -1,0 +1,31 @@
+# QA Studio widget
+
+Add comments to a site preview, then open **Drafts** and choose **Copy JSON** to copy the feedback to your clipboard. Use **View JSON** in the three-dot menu to inspect or copy the export separately. The JSON includes a readable QA prompt with the page, element selector, captured viewport and breakpoint, and any attached evidence. Drafts stay in the browser. Add a recording link from the comment’s Attach menu to include it in Copy JSON.
+
+## Embed in a web preview
+
+Add the public script once in the site's preview layout.
+
+```html
+<script defer src="https://qa-studio-fawn.vercel.app/qa-studio.js" data-project="mangomint/mt-www"></script>
+```
+
+QA Studio registers each project's allowed preview origins on the server. Reviewers select **Sign in to QA** and use their work Google account to open the tools. Copy JSON and Submit QA both use the project ID from the tag.
+
+Use HTTPS or localhost for clipboard access. Run `npm run dev` and open `/prototype/` to try the widget locally.
+
+## Dashboard
+
+For local development, run `npm ci` and `npm run dev:dashboard`, then open
+`http://localhost:3000/dashboard`. Copy `.env.example` to `.env.local` and configure:
+
+- `QA_GOOGLE_CLIENT_ID` and `QA_GOOGLE_DOMAIN` for the existing Google Workspace sign-in.
+- `DATABASE_URL` for the Neon branch serving this environment.
+- `QA_STUDIO_DEMO=1` enables the submission endpoints for the prototype and registered previews.
+- Optional `QA_GITHUB_TOKEN` gives the server read access to PR titles and merge dates.
+- `QA_SESSION_SECRET` for the signed session cookie. Use a random secret, for example from `openssl rand -hex 32`.
+
+Authorize the dashboard's origins in the Google OAuth client's JavaScript origins.
+Set the same variable names in Vercel for the hosted dashboard. The dashboard
+checks the session on the server. The Vercel build produces a public
+`/qa-studio.js` on the existing production domain.

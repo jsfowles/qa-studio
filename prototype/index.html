@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>QA Studio sandbox</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background: #f1f3f6;
+        color: #21242c;
+      }
+      body { margin: 0; padding: 48px 20px; }
+      main { max-width: 960px; margin-inline: auto; }
+      header { margin-block-end: 40px; }
+      h1 { margin: 0 0 12px; font-size: clamp(28px, 5vw, 40px); letter-spacing: -1px; text-wrap: balance; }
+      h2 { margin: 0 0 12px; font-size: 24px; letter-spacing: -.6px; text-wrap: balance; }
+      p { margin: 0; line-height: 1.6; color: #626a77; }
+      p + p { margin-block-start: 20px; }
+      section, article { box-sizing: border-box; padding: 28px; border: 1px solid #dce0e7; border-radius: 8px; background: white; }
+      .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; margin-block: 32px; }
+      .cards > article { min-inline-size: 0; }
+      label { display: grid; gap: 8px; max-width: 360px; margin-block-start: 24px; font-size: 14px; }
+      input { box-sizing: border-box; width: 100%; min-block-size: 44px; border: 1px solid #a7afbd; border-radius: 5px; padding: 10px 12px; font: inherit; }
+      input:focus-visible { outline: 2px solid #2853cc; outline-offset: 3px; }
+      @media (max-width: 640px) {
+        body { padding: 32px 16px 96px; }
+        .cards { grid-template-columns: 1fr; gap: 24px; margin-block: 24px; }
+        section, article { padding: 24px; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Review sandbox</h1>
+        <p id="intro-hint">Use sample text and screenshots from this page. Open Drafts and choose Submit QA to send your test feedback.</p>
+      </header>
+      <section id="intro" aria-labelledby="intro-title">
+        <h2 id="intro-title">A little room to experiment</h2>
+        <p>Select this heading or paragraph to leave a note. Resize the page to try the different breakpoints.</p>
+        <p>This second paragraph gives you more text to mark up.</p>
+      </section>
+      <div class="cards">
+        <article id="first" aria-labelledby="first-title">
+          <h2 id="first-title">First block</h2>
+          <p>These cards sit beside each other on wider screens and stack on a phone.</p>
+        </article>
+        <article id="second" aria-labelledby="second-title">
+          <h2 id="second-title">Second block</h2>
+          <p id="second-hint">Select this card to leave a comment.</p>
+        </article>
+      </div>
+      <label for="sample">Sample input
+        <input id="sample" type="text" placeholder="Type here to test the page" />
+      </label>
+    </main>
+    <div id="qa-demo"></div>
+    <script type="module" src="/src/widget/standalone.ts"></script>
+  </body>
+</html>

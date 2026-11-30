@@ -1,0 +1,240 @@
+.panel {
+  position: fixed;
+  right: var(--rail-edge);
+  width: var(--qa-column);
+  font-variant-numeric: tabular-nums;
+  display: flex;
+  flex-direction: column;
+  pointer-events: auto;
+  background: var(--qa-surface);
+  border: var(--qa-border) solid var(--qa-edge);
+  border-radius: var(--qa-radius);
+  box-shadow: var(--qa-shadow);
+  overflow: hidden;
+}
+.panelHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--qa-space-sm);
+  /* One large control tall on every panel; the rule under it adds its own pixel. */
+  box-sizing: content-box;
+  height: var(--qa-control-lg);
+  padding-inline: var(--qa-space-lg) var(--qa-space-sm);
+  border-bottom: var(--qa-border) solid var(--qa-divider);
+  flex-shrink: 0;
+}
+.panelBody {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+  padding: var(--qa-space-md) var(--qa-space-lg);
+  scroll-padding: var(--qa-space-md);
+}
+/* While a panel changes height its body is cut off, not scrolled. */
+.panel[data-motion-busy] .panelBody {
+  overflow-y: hidden;
+}
+.empty {
+  padding: var(--qa-space-lg) var(--qa-space-md);
+  text-align: center;
+  color: var(--qa-muted);
+}
+
+.empty button {
+  margin-top: var(--qa-space-md);
+}
+.draftList {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--qa-space-sm);
+}
+.draftList > li {
+  display: flex;
+  align-items: center;
+  gap: var(--qa-space-md);
+  min-height: 52px;
+  padding: var(--qa-space-xs) var(--qa-space-xs) var(--qa-space-xs) var(--qa-space-md);
+  border-radius: var(--qa-radius-sm);
+  background: var(--qa-tile);
+}
+.number {
+  display: inline-grid;
+  place-items: center;
+  background: var(--priority);
+  color: var(--qa-surface);
+  border-radius: var(--qa-radius-pill);
+  min-width: 20px;
+  height: 20px;
+  font-size: var(--qa-text-sm);
+  line-height: var(--qa-leading-sm);
+  font-weight: 600;
+}
+.draftText {
+  flex: 1;
+  min-width: 0;
+}
+.draftText p {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.draftWhere,
+.draftPath {
+  color: var(--qa-muted);
+  font-size: var(--qa-text-sm);
+  line-height: var(--qa-leading-sm);
+}
+.draftPath {
+  overflow-wrap: anywhere;
+}
+.draftActions {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+.draftActions button {
+  width: var(--qa-control);
+  min-width: var(--qa-control);
+  min-height: var(--qa-control);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--qa-muted);
+}
+@media (hover: hover) {
+  .draftActions button:hover:not(:disabled) {
+    background: var(--qa-fill);
+    color: var(--qa-ink);
+  }
+}
+.back {
+  flex-shrink: 0;
+  border: 0;
+  color: var(--qa-muted);
+  justify-content: flex-start;
+}
+.panelEdit {
+  bottom: var(--rail-tray-bottom);
+  max-height: calc(100dvh - var(--rail-tray-bottom) - var(--qa-space-lg));
+  overflow-y: auto;
+}
+.panelEdit .panelBody {
+  overflow: visible;
+  flex-shrink: 0;
+  padding: var(--qa-space-md) var(--qa-space-lg) var(--qa-space-lg);
+}
+.editActions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--qa-space-sm);
+  padding: var(--qa-space-sm);
+  border-top: var(--qa-border) solid var(--qa-divider);
+  background: var(--qa-surface);
+  flex-shrink: 0;
+}
+.editActions button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.report {
+  display: block;
+  width: 100%;
+  min-height: 160px;
+  padding: var(--qa-space-sm) var(--qa-space-md);
+  border: var(--qa-border) solid var(--qa-line-strong);
+  border-radius: var(--qa-radius-sm);
+  background: var(--qa-surface);
+  resize: vertical;
+  font: 400 var(--qa-text-sm) / var(--qa-leading-sm) var(--qa-font-mono);
+  overflow-wrap: anywhere;
+}
+.panelEdit:has(:global(#qa-attachments):is(:popover-open, :not([popover], [hidden]))) {
+  --composer-opacity: var(--qa-dimmed);
+  background-color: var(--qa-line);
+}
+.panelEdit :is(.panelHead, .editActions) {
+  opacity: var(--composer-opacity, 1);
+  &:is(:focus-visible, :has(:focus-visible)) {
+    opacity: 1;
+  }
+}
+@media (pointer: coarse), (max-width: 480px) {
+  .draftActions button {
+    width: var(--qa-control-lg);
+    min-width: var(--qa-control-lg);
+    min-height: var(--qa-control-lg);
+  }
+}
+@media (pointer: coarse) {
+  .back {
+    min-height: var(--qa-control-lg);
+    min-width: var(--qa-control-lg);
+  }
+}
+
+.panelEdit .panelHead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--qa-surface);
+}
+.cancelEdit {
+  border-color: transparent;
+}
+.removeComment {
+  margin-inline-end: auto;
+  color: var(--qa-danger);
+  background: transparent;
+  border: 0;
+}
+@media (max-width: 480px) {
+  .panelEdit {
+    max-height: min(var(--qa-panel-max), calc(100dvh - var(--rail-tray-bottom) - var(--qa-space-lg)));
+  }
+}
+
+.draftsTray {
+  bottom: var(--rail-tray-bottom);
+  max-height: min(var(--qa-panel-max), calc(100dvh - var(--rail-tray-bottom) - var(--qa-space-md)));
+}
+.draftsTray .panelHead h2 span {
+  margin-inline-start: var(--qa-space-xs);
+  color: var(--qa-muted);
+  font-weight: 400;
+}
+.draftsTray .panelBody {
+  padding: var(--qa-space-md);
+}
+.draftsTray .empty {
+  padding: var(--qa-space-sm) 0;
+  text-align: start;
+}
+.draftsTray[hidden] {
+  display: none;
+}
+@media (max-width: 360px) {
+  .panelEdit .panelBody {
+    padding-inline: var(--qa-space-md);
+  }
+}
+
+.receipt {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: start;
+  gap: var(--qa-space-md);
+  padding: var(--qa-space-lg);
+
+  > svg { color: var(--qa-ok); }
+  h2, p { margin: 0; }
+  h2 { font-size: inherit; }
+  p { color: var(--qa-muted); }
+  [role="alert"] { grid-column: 1 / -1; color: var(--qa-danger); }
+}

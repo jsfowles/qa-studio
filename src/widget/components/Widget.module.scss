@@ -1,0 +1,276 @@
+@use "../../styles/tokens";
+
+:host {
+  @include tokens.design-tokens;
+
+  --qa-panel-max: 48dvh;
+
+  /* The toolbar sits 30px in from the window's bottom-right corner; panels line up with its right edge. */
+  --rail-edge: 30px;
+  --qa-column: min(336px, calc(100vw - var(--rail-edge) * 2));
+  --rail-bottom: max(30px, env(safe-area-inset-bottom, 0px));
+  /* The rail is one large control plus its padding and border; the tray sits one small step above it. */
+  --rail-tray-bottom: calc(var(--rail-bottom) + var(--qa-control-lg) + var(--qa-space-xs) * 2 + var(--qa-border) * 2 + var(--qa-space-sm));
+  all: initial;
+  position: fixed;
+  inset: 0;
+  /* Nothing the widget lays out, restyles or paints reaches the host page, and the reverse. */
+  contain: strict;
+  z-index: 2147483000;
+  pointer-events: none;
+  color-scheme: light;
+  color: var(--qa-ink);
+  font: 400 var(--qa-text) / var(--qa-leading) var(--qa-font);
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+:where(.widget) {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+  button,
+  input,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
+  button,
+  .buttonLike {
+    touch-action: manipulation;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--qa-space-sm);
+    min-height: var(--qa-control);
+    padding: var(--qa-space-xs) var(--qa-space-md);
+    border: var(--qa-border) solid var(--qa-line);
+    border-radius: var(--qa-radius-pill);
+    background: var(--qa-surface);
+    cursor: pointer;
+    font-weight: 600;
+    /* Color only: these repaint a small box. A press moves on the compositor. */
+    transition-property: background-color, border-color, color, opacity, scale;
+    transition-duration: var(--qa-motion-hover-out);
+    transition-timing-function: var(--qa-ease-hover);
+  }
+  input,
+  textarea {
+    transition: background-color var(--qa-motion-hover-out) var(--qa-ease-hover),
+      border-color var(--qa-motion-hover-out) var(--qa-ease-hover);
+  }
+  @media (hover: hover) {
+    button:hover:not(:disabled),
+    .buttonLike:hover {
+      background: var(--qa-fill);
+    }
+    button:hover,
+    .buttonLike:hover,
+    input:hover,
+    textarea:hover {
+      transition-duration: var(--qa-motion-hover-in);
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    button:active:not(:disabled),
+    .buttonLike:active {
+      scale: 0.96;
+      transition-duration: var(--qa-motion-press);
+    }
+  }
+  button:disabled {
+    opacity: var(--qa-disabled);
+    cursor: default;
+  }
+  button:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible,
+  .buttonLike:focus-within {
+    outline: var(--qa-ring) solid var(--qa-select);
+    outline-offset: var(--qa-ring);
+  }
+  p,
+  h2,
+  ol {
+    margin: 0;
+  }
+  h2 {
+    font-size: inherit;
+    font-weight: 600;
+  }
+  svg {
+    flex-shrink: 0;
+  }
+  .primary {
+    background: var(--qa-primary);
+    color: var(--qa-on-primary);
+    border-color: var(--qa-primary);
+    box-shadow: var(--qa-shadow-primary);
+  }
+  @media (hover: hover) {
+    .primary:hover:not(:disabled) {
+      background: color-mix(in oklab, var(--qa-surface) 14%, var(--qa-primary));
+    }
+  }
+  .iconButton {
+    padding: var(--qa-space-sm);
+    min-width: var(--qa-control);
+    border: 0;
+    background: transparent;
+  }
+  button > kbd {
+    display: inline-grid;
+    place-items: center;
+    box-sizing: border-box;
+    min-width: 20px;
+    height: 20px;
+    padding-inline: 5px;
+    padding-block-end: 2px;
+    border-radius: 6px;
+    background: color-mix(in srgb, currentColor 9%, transparent);
+    color: inherit;
+    font: 600 var(--qa-text-sm) / 1 var(--qa-font);
+  }
+  .primary > kbd {
+    background: color-mix(in srgb, currentColor 17%, transparent);
+  }
+  @media (pointer: coarse) {
+    [aria-keyshortcuts="Escape"] > kbd {
+      display: none;
+    }
+  }
+  .launcher {
+    position: fixed;
+    right: var(--rail-edge);
+    bottom: var(--rail-bottom);
+    width: fit-content;
+    min-height: var(--qa-control-lg);
+    pointer-events: auto;
+    box-shadow: var(--qa-shadow-launcher);
+  }
+  .launcherCount {
+    display: inline-grid;
+    place-items: center;
+    min-width: 20px;
+    height: 20px;
+    padding-inline: var(--qa-space-xs);
+    border-radius: var(--qa-radius-pill);
+    background: color-mix(in srgb, currentColor var(--qa-shade), transparent);
+    font-size: var(--qa-text-sm);
+    line-height: var(--qa-leading-sm);
+    font-variant-numeric: tabular-nums;
+  }
+  .launcherName {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 180px;
+  }
+  .launcher img {
+    width: 16px;
+    height: 16px;
+    object-fit: contain;
+    flex-shrink: 0;
+  }
+  .priority_high {
+    --priority: var(--qa-danger);
+  }
+  .priority_medium {
+    --priority: var(--qa-warning);
+  }
+  .priority_low {
+    --priority: var(--qa-ok);
+  }
+  label {
+    display: block;
+    font-weight: 600;
+    margin: var(--qa-space-sm) 0;
+  }
+  .panelStatus {
+    padding: var(--qa-space-sm) var(--qa-space-lg);
+    border-top: var(--qa-border) solid var(--qa-divider);
+    background: var(--qa-ok-fill);
+    color: var(--qa-ok);
+    flex-shrink: 0;
+    overflow-wrap: anywhere;
+    max-height: 140px;
+    overflow: auto;
+  }
+  .panelStatus.hasError {
+    background: color-mix(in oklab, var(--qa-danger) var(--qa-tint), var(--qa-surface));
+    color: var(--qa-danger);
+  }
+  @media (max-width: 480px) {
+    button {
+      min-height: var(--qa-control-lg);
+    }
+    /* iOS zooms the page when a focused field is under 16px. */
+    input,
+    textarea {
+      font-size: 16px;
+      line-height: 24px;
+    }
+  }
+  @media (pointer: coarse) {
+    button,
+    .buttonLike,
+    .iconButton {
+      min-height: var(--qa-control-lg);
+      min-width: var(--qa-control-lg);
+    }
+  }
+
+  :global(.lucide) {
+    stroke-width: 1.5;
+  }
+  .undoRemove {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: var(--qa-space-sm);
+  }
+  @media (max-width: 480px) {
+    @at-root :host {
+      --rail-edge: var(--qa-space-md);
+      --rail-bottom: max(var(--qa-space-md), env(safe-area-inset-bottom, 0px));
+    }
+  }
+  /* One pressed look for a control that is switched on or reports itself expanded. */
+  button[aria-expanded="true"] {
+    background: var(--qa-fill);
+    color: var(--qa-ink);
+    border-color: var(--qa-line);
+  }
+  .railStatus {
+    position: fixed;
+    right: var(--rail-edge);
+    bottom: var(--rail-tray-bottom);
+    width: var(--qa-column);
+    border: var(--qa-border) solid var(--qa-edge);
+    border-radius: var(--qa-radius);
+    background: var(--qa-glass);
+    box-shadow: var(--qa-shadow);
+    -webkit-backdrop-filter: var(--qa-blur);
+    backdrop-filter: var(--qa-blur);
+  }
+  .railStatus .undoRemove {
+    gap: var(--qa-space-md);
+    margin: 0;
+    padding: var(--qa-space-xs) var(--qa-space-xs) var(--qa-space-xs) var(--qa-space-lg);
+    pointer-events: auto;
+  }
+  .railStatus .panelStatus {
+    padding: var(--qa-space-md) var(--qa-space-lg);
+    border-radius: inherit;
+  }
+  .railStatus .panelStatus:first-child {
+    border-top: 0;
+  }
+  @media (max-height: 420px) {
+    @at-root :host {
+      --rail-bottom: max(var(--qa-space-md), env(safe-area-inset-bottom, 0px));
+    }
+  }
+}

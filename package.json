@@ -1,0 +1,46 @@
+{
+  "name": "qa-studio",
+  "version": "0.1.0-rc.3",
+  "private": true,
+  "description": "Standalone widget for annotating web previews and copying feedback as JSON.",
+  "scripts": {
+    "dev": "vite --config vite.widget.config.ts --host 127.0.0.1",
+    "build": "npm run build:widget && next build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:widget": "node scripts/check-widget.mjs",
+    "build:widget": "vite build --config vite.widget.config.ts && mkdir -p public && cp dist/standalone/qa-studio.js public/qa-studio.js",
+    "dev:dashboard": "npm run build:widget && next dev",
+    "start": "next start"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "html-to-image": "^1.11.13",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sass": "^1.108.2",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.0",
+    "zod": "^4.6.7"
+  },
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jsfowles/qa-studio.git"
+  },
+  "dependencies": {
+    "jose": "6.2.18",
+    "lucide-react": "1.72.0",
+    "next": "16.4.6",
+    "postgres": "^4.1.1"
+  }
+}

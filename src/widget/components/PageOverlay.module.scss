@@ -1,0 +1,80 @@
+.pageLayer {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
+.pageLayer.drawing {
+  pointer-events: auto;
+  touch-action: none;
+  cursor: crosshair;
+}
+.targetOutline {
+  position: fixed;
+  pointer-events: none;
+  outline: var(--qa-border) solid var(--qa-select);
+  outline-offset: -1px;
+}
+.pin {
+  position: fixed;
+  pointer-events: auto;
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0;
+  border-radius: var(--qa-radius-pill);
+  background: var(--priority);
+  color: var(--qa-surface);
+  border: var(--qa-ring) solid var(--qa-surface);
+  box-shadow: var(--qa-shadow-pin);
+  font-size: var(--qa-text-sm);
+  line-height: var(--qa-leading-sm);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pin {
+    transition-property: opacity, scale;
+    transition-duration: var(--qa-motion);
+    transition-timing-function: var(--qa-ease);
+
+    @starting-style {
+      opacity: 0;
+      scale: 0.6;
+    }
+  }
+  @media (hover: hover) {
+    .pin:hover {
+      scale: 1.12;
+      transition-duration: var(--qa-motion-hover-in);
+    }
+  }
+  .pin:active:not(:disabled) {
+    scale: 1;
+  }
+}
+.pin:hover:not(:disabled) {
+  background: var(--priority);
+}
+.srOnly {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (pointer: coarse) {
+  .pin {
+    min-height: 28px;
+    min-width: 28px;
+  }
+  .pin::after {
+    content: "";
+    position: absolute;
+    inset: -8px;
+  }
+}

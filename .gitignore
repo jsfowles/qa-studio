@@ -1,0 +1,13 @@
+.DS_Store
+node_modules/
+dist/
+.data/
+playwright-report/
+test-results/
+.next/
+next-env.d.ts
+.env.local
+.env.*.local
+/public/qa-studio.js
+*.tsbuildinfo
+.neon

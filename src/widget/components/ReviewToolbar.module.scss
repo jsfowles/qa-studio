@@ -1,0 +1,123 @@
+.qaRail {
+  position: fixed;
+  right: var(--rail-edge);
+  bottom: var(--rail-bottom);
+  width: fit-content;
+  max-width: calc(100vw - var(--rail-edge) * 2);
+  pointer-events: auto;
+  background: var(--qa-surface);
+  border: var(--qa-border) solid var(--qa-edge);
+  border-radius: var(--qa-radius-pill);
+  box-shadow: var(--qa-shadow-capsule);
+  transition: background-color var(--qa-motion-fast) var(--qa-ease);
+  display: flex;
+  align-items: center;
+  gap: var(--qa-space-xs);
+  padding: var(--qa-space-xs);
+
+  &[inert] {
+    background-color: var(--qa-line);
+
+    > button {
+      opacity: var(--qa-dimmed);
+    }
+  }
+}
+.qaRail button,
+.qaMore > button {
+  min-width: var(--qa-control-lg);
+  min-height: var(--qa-control-lg);
+}
+.qaRail button {
+  white-space: nowrap;
+}
+.qaRail button > kbd {
+  inline-size: 3ch;
+  padding-inline: 0;
+}
+@media (pointer: coarse) {
+  .qaRail button > kbd {
+    display: none;
+  }
+}
+.railDrafts {
+  border-color: transparent;
+  background: transparent;
+}
+.qaRail > .railActive,
+.qaRail > .railActive:hover:not(:disabled) {
+  background: var(--qa-fill);
+  color: var(--qa-ink);
+  border-color: var(--qa-line);
+}
+.railDrafts[aria-expanded="true"] {
+  background: var(--qa-fill);
+}
+.railCount {
+  color: var(--qa-muted);
+  font: 400 var(--qa-text-sm) / var(--qa-leading-sm) var(--qa-font-mono);
+  font-variant-numeric: tabular-nums;
+  translate: 0 1px;
+}
+.qaMore[popover] {
+  inset: auto var(--rail-edge) var(--rail-tray-bottom) auto;
+  width: 208px;
+  max-height: calc(100dvh - var(--rail-tray-bottom) - var(--qa-space-md));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0;
+  padding: var(--qa-space-xs);
+  color: inherit;
+  background: var(--qa-glass);
+  border: var(--qa-border) solid var(--qa-edge);
+  border-radius: var(--qa-radius);
+  box-shadow: var(--qa-shadow);
+  -webkit-backdrop-filter: var(--qa-blur);
+  backdrop-filter: var(--qa-blur);
+  pointer-events: auto;
+}
+/* Menus fade in and out of the top layer; with motion allowed they also settle by a few pixels. */
+.qaMore[popover] {
+  opacity: 0;
+  transition:
+    opacity var(--qa-motion-fast) var(--qa-ease),
+    translate var(--qa-motion-fast) var(--qa-ease),
+    display var(--qa-motion-fast),
+    overlay var(--qa-motion-fast);
+  transition-behavior: allow-discrete;
+
+  @media (prefers-reduced-motion: no-preference) {
+    translate: 0 4px;
+  }
+}
+.qaMore:popover-open {
+  opacity: 1;
+  translate: 0 0;
+
+  @starting-style {
+    opacity: 0;
+
+    @media (prefers-reduced-motion: no-preference) {
+      translate: 0 4px;
+    }
+  }
+}
+.qaMore > button {
+  justify-content: flex-start;
+  width: 100%;
+  border-color: transparent;
+  border-radius: var(--qa-radius-sm);
+  font-weight: 400;
+}
+.qaMore kbd {
+  margin-inline-start: auto;
+}
+@media (max-width: 360px) {
+  .qaRail {
+    gap: 0;
+  }
+  .qaRail button:not([id="qa-rail-more"]) {
+    padding-inline: var(--qa-space-xs);
+  }
+}
+.qaRail > button[hidden] { display: none; }

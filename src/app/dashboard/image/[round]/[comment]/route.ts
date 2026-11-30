@@ -1,0 +1,21 @@
+import { hasSession } from "../../../../auth";
+import { database } from "../../../../../server/database";
+export const GET = async (
+  _request: Request,
+  { params }: { params: Promise<{ round: string; comment: string }> }
+) => {
+  if (!(await hasSession())) return new Response(null, { status: 401 });
+  const { round, comment } = await params;
+  if (!/^[\da-f-]{36}$/i.test(comment))
+    return new Response(null, { status: 404 });
+  const [row] =
+    await database()`SELECT content_type,image FROM qa_screenshots WHERE round_id=${round} AND comment_id::text=${comment}`;
+  if (!row) return new Response(null, { status: 404 });
+  return new Response(new Uint8Array(row.image), {
+    headers: {
+      "Content-Type": row.content_type,
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+};

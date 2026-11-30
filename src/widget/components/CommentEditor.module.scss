@@ -1,0 +1,323 @@
+.editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--qa-space-lg);
+
+  .field {
+    display: grid;
+    gap: var(--qa-space-sm);
+    min-width: 0;
+  }
+  label {
+    margin: 0;
+  }
+  fieldset {
+    margin: 0;
+    min-width: 0;
+  }
+  legend {
+    padding: 0;
+    margin: 0 0 var(--qa-space-sm);
+    font-weight: 600;
+  }
+  textarea,
+  input {
+    display: block;
+    width: 100%;
+    padding: var(--qa-space-xs) var(--qa-space-md);
+    border: var(--qa-border) solid var(--qa-line-strong);
+    border-radius: var(--qa-radius-sm);
+    background: var(--qa-surface);
+  }
+  textarea::placeholder,
+  input::placeholder {
+    color: var(--qa-muted);
+    opacity: 1;
+  }
+  input:not([type="file"]) {
+    min-height: var(--qa-control);
+  }
+  textarea {
+    padding-block: var(--qa-space-sm);
+    min-height: 88px;
+    resize: vertical;
+    max-height: 232px;
+  }
+  /* The complete tool can scroll on short windows; the editor has no inner scroll. */
+  .priorityTools {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--qa-space-xs);
+    border: 0;
+    padding: 0;
+    margin: 0;
+    flex: 1;
+  }
+  .composerPriority {
+    display: grid;
+    gap: var(--qa-space-sm);
+  }
+  .composerPriority > span {
+    font-weight: 600;
+  }
+  :where(&) .priorityChoice {
+    color: var(--qa-muted);
+    background: transparent;
+  }
+  .priorityChoice[aria-pressed="true"],
+  .priorityChoice[aria-pressed="true"]:hover:not(:disabled) {
+    color: var(--qa-ink);
+    background: var(--qa-surface);
+    border-color: currentColor;
+  }
+  .priorityDot {
+    width: 8px;
+    height: 8px;
+    border-radius: var(--qa-radius-pill);
+    background: var(--priority);
+    flex-shrink: 0;
+  }
+  .targetTools {
+    padding: 0;
+    border: 0;
+  }
+  .scopeFields {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--qa-space-md);
+  }
+  .scopeFields > .targetTools:last-child {
+    flex: 1 1 min-content;
+  }
+  .deviceChoices {
+    display: flex;
+    align-items: center;
+    gap: var(--qa-space-xs);
+    padding: var(--qa-space-xs);
+    border: var(--qa-border) solid var(--qa-line);
+    border-radius: var(--qa-radius-pill);
+    background: var(--qa-fill);
+  }
+  .deviceChoices button {
+    min-width: var(--qa-control-lg);
+    min-height: var(--qa-control-lg);
+    padding: var(--qa-space-xs);
+    border-color: transparent;
+    background: transparent;
+    color: var(--qa-muted);
+  }
+  .deviceChoices button:hover:not(:disabled):not([aria-pressed="true"]) {
+    background: transparent;
+    color: var(--qa-ink);
+  }
+  .deviceChoices button[aria-pressed="true"] {
+    border-color: var(--qa-ink);
+    background: var(--qa-surface);
+    color: var(--qa-ink);
+  }
+  /* Lucide's tablet is an upright outline, nearly the same as its phone; on its side the two read apart. */
+  .deviceChoices :global(.lucide-tablet) {
+    rotate: 90deg;
+  }
+  .widthFields {
+    display: flex;
+    align-items: center;
+    padding: var(--qa-space-xs) var(--qa-space-sm);
+    border: var(--qa-border) solid var(--qa-line-strong);
+    border-radius: var(--qa-radius-pill);
+    color: var(--qa-muted);
+  }
+  .widthFields > span {
+    padding-inline: var(--qa-space-xs);
+  }
+  .widthFields input {
+    flex: 1;
+    width: 0;
+    min-width: max(var(--qa-control-lg), 5ch);
+    height: var(--qa-control-lg);
+    padding-inline: 0;
+    border: 0;
+    border-radius: var(--qa-radius-pill);
+    background: transparent;
+    appearance: textfield;
+    color: var(--qa-ink);
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  .widthFields input:hover:not([readonly]) {
+    background: var(--qa-fill);
+  }
+  .widthFields input:focus-visible {
+    outline-offset: calc(var(--qa-ring) * -1);
+  }
+  .widthFields input::-webkit-inner-spin-button {
+    appearance: none;
+    margin: 0;
+  }
+  .markupTools {
+    display: flex;
+    flex-wrap: wrap;
+    padding: 0;
+  }
+  :where(&) .markupTools button {
+    flex: 0 0 auto;
+    min-width: var(--qa-control);
+    padding: var(--qa-space-xs);
+    border-color: transparent;
+    background: transparent;
+  }
+  .markupTools button[aria-controls="qa-attachments"] {
+    margin-inline-start: auto;
+    padding-inline: var(--qa-space-md);
+  }
+  @media (max-width: 480px) {
+    .markupTools button {
+      min-height: var(--qa-control);
+    }
+  }
+  .composerTools {
+    position: relative;
+  }
+  .imageTools {
+    width: min(272px, calc(100vw - var(--qa-space-md) * 2));
+    max-height: calc(100dvh - var(--qa-space-md) * 2);
+    margin: 0;
+    padding: var(--qa-space-md);
+    overflow: auto;
+    color: inherit;
+    background: var(--qa-glass);
+    border: var(--qa-border) solid var(--qa-edge);
+    border-radius: var(--qa-radius);
+    box-shadow: var(--qa-shadow);
+    -webkit-backdrop-filter: var(--qa-blur);
+    backdrop-filter: var(--qa-blur);
+    pointer-events: auto;
+  }
+  .imageTools[popover] {
+    inset: auto;
+    inset-inline-end: var(--rail-edge);
+    inset-block-end: max(64px, env(safe-area-inset-bottom, 0px));
+    opacity: 0;
+    transition:
+      opacity var(--qa-motion-fast) var(--qa-ease),
+      display var(--qa-motion-fast),
+      overlay var(--qa-motion-fast);
+    transition-behavior: allow-discrete;
+  }
+  .imageTools:popover-open {
+    opacity: 1;
+
+    @starting-style {
+      opacity: 0;
+    }
+  }
+  .imageTools:not([popover]) {
+    position: absolute;
+    z-index: 1;
+    inset-block-start: calc(100% + var(--qa-space-sm));
+    inset-inline-end: 0;
+    width: min(272px, 100%);
+  }
+  @supports (position-area: block-end span-inline-start) {
+    .imageTools[popover] {
+      inset: auto;
+      position-area: block-end span-inline-start;
+      position-try-fallbacks: flip-block;
+      justify-self: end;
+      margin-block: var(--qa-space-sm);
+    }
+  }
+  .attachActions {
+    display: grid;
+    gap: var(--qa-space-xs);
+  }
+  .imageTools > .field {
+    margin-top: var(--qa-space-md);
+  }
+  & > :not(.composerTools),
+  .markupTools > button:not([aria-controls="qa-attachments"], :disabled) {
+    opacity: var(--composer-opacity, 1);
+    &:is(:focus-visible, :has(:focus-visible)) {
+      opacity: 1;
+    }
+  }
+  @media (pointer: coarse) {
+    input:not([type="file"]),
+    .markupTools button {
+      min-height: var(--qa-control-lg);
+      min-width: var(--qa-control-lg);
+    }
+  }
+  .composerContext {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--qa-space-sm);
+    color: var(--qa-muted);
+    font-size: var(--qa-text-sm);
+    line-height: var(--qa-leading-sm);
+  }
+  .composerContext > :first-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .composerContext > :last-child {
+    flex-shrink: 0;
+  }
+  .imagePreview {
+    margin: 0;
+  }
+  .imagePreview img,
+  .imagePreview .captureImage {
+    display: block;
+    width: 100%;
+    max-height: 100px;
+    object-fit: contain;
+    background: var(--qa-fill);
+    border: var(--qa-border) solid var(--qa-line);
+    border-radius: var(--qa-radius-sm);
+  }
+  .imagePreview .captureImage {
+    height: auto;
+    max-height: 160px;
+  }
+  .captureImage [data-mark] :is(ellipse, polyline, rect) {
+    vector-effect: non-scaling-stroke;
+  }
+  .imagePreview figcaption {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--qa-space-sm);
+    font-size: var(--qa-text-sm);
+    line-height: var(--qa-leading-sm);
+    color: var(--qa-muted);
+  }
+  .imagePreview button {
+    border: 0;
+  }
+  .uploadButton {
+    flex: 1;
+    margin: 0;
+    position: relative;
+  }
+  .uploadButton input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    width: 100%;
+    cursor: pointer;
+  }
+  @media (max-width: 480px) {
+    .uploadButton {
+      min-height: var(--qa-control-lg);
+    }
+  }
+  @media (max-width: 360px) {
+    .markupTools .attachLabel {
+      display: none;
+    }
+  }
+}
