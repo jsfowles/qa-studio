@@ -49,7 +49,7 @@ const ordered = <T extends object>(value: T, keys: string[]) =>
     )
   ) as T;
 const exportKeys = ["format", "version", "exportedAt", "project", "batch"];
-const projectKeys = ["id", "name", "pr", "branch", "previewUrl", "origins", "breakpoints"];
+const projectKeys = ["id", "name", "pr", "branch", "deploy", "commit", "previewUrl", "origins", "breakpoints"];
 const batchKeys = ["id", "projectId", "title", "annotations"];
 const commentKeys = ["id", "comment", "priority", "repeatAsk", "capture", "targets", "video", "marks", "screenshot"];
 const tidy = <T extends { project: object; batch: object }>(file: T) =>

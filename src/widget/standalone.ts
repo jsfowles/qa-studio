@@ -59,6 +59,8 @@ const mountWidget = (opts: WidgetOptions = {}) => {
       id: projectId,
       pr: script?.dataset.pr?.trim().match(/^[1-9]\d{0,9}$/)?.[0],
       branch: script?.dataset.branch?.trim().slice(0, 255) || undefined,
+      deploy: script?.dataset.deploy?.trim().match(/^[A-Za-z0-9-]{1,64}$/)?.[0],
+      commit: script?.dataset.commit?.trim().match(/^[0-9a-f]{7,40}$/)?.[0],
     }) : undefined,
     breakpoints: opts.breakpoints || defaultBreakpoints,
     brand,

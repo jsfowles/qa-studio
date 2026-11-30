@@ -109,6 +109,9 @@ export type Annotation = z.infer<typeof annotationSchema>;
 const projectSchema = z.object({
   pr: z.string().regex(/^[1-9]\d{0,9}$/).optional(),
   branch: z.string().min(1).max(255).optional(),
+  // The build a reviewer saw, as the preview page reports it. Nothing checks these against the host.
+  deploy: z.string().regex(/^[A-Za-z0-9-]{1,64}$/).optional(),
+  commit: z.string().regex(/^[0-9a-f]{7,40}$/).optional(),
   id: z.string().min(1).max(80),
   name: z.string().min(1).max(160),
   previewUrl: webUrl,

@@ -56,8 +56,7 @@ const parseBreakpoints = (value: unknown) => {
 };
 
 const localProject = (cfg: WidgetConfig): Project => ({
-  pr: cfg.connection?.project.pr,
-  branch: cfg.connection?.project.branch,
+  ...cfg.connection?.project,
   id: cfg.connection?.project.id ?? "page-feedback",
   name: cfg.brand?.name || cfg.connection?.project.id || "Page feedback",
   previewUrl: capturePageUrl(),

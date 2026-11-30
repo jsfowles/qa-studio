@@ -14,7 +14,7 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 // Pages under /project/ carry a project tag, and the server stands in for QA Studio.
 const projectHtml = html.replace(
   '<script defer src="/qa-studio.js">',
-  '<script defer src="/qa-studio.js" data-project="mangomint/mt-www" data-branch="jakef/grow-130-cards">'
+  '<script defer src="/qa-studio.js" data-project="mangomint/mt-www" data-branch="jakef/grow-130-cards" data-deploy="6b08ee1f4b5ae7454f730a58" data-commit="975ab34c7">'
 );
 const studio = { access: 403, rounds: [], images: [] };
 const server = createServer(async (req, res) => {
@@ -668,7 +668,7 @@ try {
       expect(preview.url()).toBe(previewUrl);
       expect(studio.rounds).toHaveLength(1);
       expect(studio.rounds[0].authorization).toBe("Bearer test-grant");
-      expect(studio.rounds[0].export.project.branch).toBe("jakef/grow-130-cards");
+      expect(studio.rounds[0].export.project).toMatchObject({ branch: "jakef/grow-130-cards", deploy: "6b08ee1f4b5ae7454f730a58", commit: "975ab34c7" });
       expect(studio.rounds[0].export.batch.annotations.map((item) => item.comment)).toEqual(["Sent after signing in."]);
       expect(await preview.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("qa-studio:file:")).map((key) => JSON.parse(localStorage.getItem(key)).drafts.length))).toEqual([0]);
       studio.rounds.length = 0;

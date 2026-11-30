@@ -4,7 +4,7 @@ type Grant = { token: string; expires: number };
 type Pending = { verifier: string; url: string; scroll: number };
 
 export type ProjectConnection = {
-  project: { id: string; pr?: string; branch?: string };
+  project: { id: string; pr?: string; branch?: string; deploy?: string; commit?: string };
   /**
    * Sends a round to the project, signing the reviewer in first when needed.
    * "left" means the page is on its way to sign-in and will come back.
