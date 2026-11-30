@@ -72,11 +72,22 @@ export const verifyGrant = async (request: Request, project: string, origin: str
   }
 };
 
-/** Response headers that let a project's preview call QA Studio from the browser. */
-export const previewHeaders = (origin: string) => ({
-  "Access-Control-Allow-Origin": origin,
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Authorization, Content-Type",
-  "Cache-Control": "no-store",
-  Vary: "Origin",
-});
+/**
+ * The project preview a browser request came from, with a way to answer it across origins.
+ * Null when the page is not one of the project's previews.
+ */
+export const previewRequest = (request: Request) => {
+  const project = new URL(request.url).searchParams.get("project") || "";
+  const origin = request.headers.get("origin") || "";
+  if (!isProjectPreview(project, origin)) return null;
+  const headers = {
+    "Access-Control-Allow-Origin": origin,
+    "Access-Control-Allow-Methods": "GET, POST, PUT, OPTIONS",
+    "Access-Control-Allow-Headers": "Authorization, Content-Type",
+    "Cache-Control": "no-store",
+    Vary: "Origin",
+  };
+  const reply = (status: number, body?: object) =>
+    body ? Response.json(body, { status, headers }) : new Response(null, { status, headers });
+  return { project, origin, reply };
+};

@@ -1,8 +1,8 @@
 import { Activity, useEffect, useMemo, useRef, useState } from "react";
 import { Widget, type WidgetConfig } from "./Widget";
-import { annotationSchema, type Annotation } from "../model";
+import { annotationSchema, roundRequestLimit, type Annotation } from "../model";
 import { widgetSession, type Grant } from "../widget-session";
-import { maxSubmissionBytes } from "../preview-review";
+
 import styles from "./Widget.module.scss";
 
 export const ProjectWidget = ({ cfg, project, studio, page }: { page: string; cfg: WidgetConfig; project: string; studio: string }) => {
@@ -54,7 +54,7 @@ export const ProjectWidget = ({ cfg, project, studio, page }: { page: string; cf
     } finally { if (!signal.aborted) setBusy(false); }
   };
   const send = async (json: string) => {
-    if (new Blob([json]).size > maxSubmissionBytes) throw new Error("Remove an attachment and try again.");
+    if (new Blob([json]).size > roundRequestLimit) throw new Error("Remove an attachment and try again.");
     if (!grant || grant.expires * 1000 <= Date.now()) { setGrant(null); return false; }
     const url = new URL("/api/qa-submissions", studio);
     url.searchParams.set("project", project);

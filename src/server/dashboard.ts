@@ -3,15 +3,6 @@ import type { Annotation, FeedbackFile } from "../widget/model";
 
 export type Priority = Annotation["priority"];
 
-const ticketIn = (text: string | null | undefined, pattern: RegExp) =>
-  text?.match(pattern)?.[1].toUpperCase();
-// Keep in step with the backfill in scripts/dashboard.sql.
-export const sessionKey = (branch?: string, pr?: string, prTitle?: string | null) =>
-  ticketIn(branch, /(?:^|\/)([a-z]{2,5}-\d+)(?=$|[-_/])/i) ??
-  ticketIn(prTitle, /\b([A-Z]{2,5}-\d+)\b/) ??
-  pr ??
-  (branch ? branch.replace(/[^\w.-]+/g, "-") : "none");
-
 export type Round = {
   id: string;
   number: number;

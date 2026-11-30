@@ -1,0 +1,143 @@
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { afterAll, beforeAll, expect, it } from "vitest";
+import { POST as sendRound } from "../src/app/api/qa-submissions/route";
+import { PUT as sendImage } from "../src/app/api/qa-submissions/[round]/images/[comment]/route";
+import { listRounds, roundComments, roundExport } from "../src/server/dashboard";
+import { exchangeCode, issueCode } from "../src/server/preview-access";
+import { attachImage, receiveRound } from "../src/server/round-intake";
+import { pngImage, preview, widgetExport } from "./support/export";
+import { startTestDatabase } from "./support/postgres";
+
+const reviewer = { name: "Sam Reviewer", email: "sam@example.com" };
+const noPulls = { forBranch: async () => null, details: async () => null };
+// Each test gets its own project so rounds from one cannot number another's.
+const fresh = () => {
+  const project = `checks/${randomUUID()}`;
+  return { project, from: { project, origin: preview } };
+};
+const pngBytes = Buffer.from(pngImage.split(",")[1], "base64");
+
+let stop: () => Promise<void>;
+beforeAll(async () => {
+  process.env.QA_GOOGLE_CLIENT_ID = "test-client";
+  process.env.QA_GOOGLE_DOMAIN = "example.com";
+  process.env.QA_SESSION_SECRET = "0123456789abcdef0123456789abcdef";
+  stop = await startTestDatabase();
+});
+afterAll(() => stop());
+
+it("numbers rounds within their session", async () => {
+  const { project, from } = fresh();
+  const send = (branch: string, comment: string) =>
+    receiveRound(widgetExport({ project, branch, comments: [comment] }), from, reviewer, noPulls);
+
+  await send("jakef/grow-130-cards", "First pass.");
+  await send("jakef/grow-130-cards", "Second pass.");
+  await send("jakef/grow-131-footer", "Another ticket.");
+
+  const rounds = (await listRounds(project)).map((r) => [r.session, r.number, r.reviewer]);
+  expect(rounds).toHaveLength(3);
+  expect(rounds).toEqual(
+    expect.arrayContaining([
+      ["GROW-130", 1, "Sam Reviewer"],
+      ["GROW-130", 2, "Sam Reviewer"],
+      ["GROW-131", 1, "Sam Reviewer"],
+    ]),
+  );
+});
+
+it("returns the first round when the same comments are sent again", async () => {
+  const { project, from } = fresh();
+  const sent = widgetExport({ project, branch: "jakef/grow-140-retry" });
+
+  const first = await receiveRound(sent, from, reviewer, noPulls);
+  const again = await receiveRound(sent, from, reviewer, noPulls);
+
+  expect(first).toMatchObject({ status: "created", comments: 1 });
+  expect(again).toEqual({ ...first, status: "duplicate" });
+  expect(await listRounds(project)).toHaveLength(1);
+});
+
+it("files a round under the pull request its branch opened", async () => {
+  const { project, from } = fresh();
+  const pulls = {
+    forBranch: async () => ({ ref: "1544", title: "Add comparison cards", merged: null }),
+    details: async () => null,
+  };
+
+  await receiveRound(widgetExport({ project, branch: "jakef/cards" }), from, reviewer, pulls);
+
+  expect(await listRounds(project)).toMatchObject([{ ref: "1544", session: "1544", number: 1, pr_title: "Add comparison cards" }]);
+});
+
+it("keeps an image sent with its comment", async () => {
+  const { project, from } = fresh();
+  const sent = widgetExport({ project, screenshot: pngImage });
+
+  const receipt = await receiveRound(sent, from, reviewer, noPulls);
+
+  expect((await roundExport(receipt!.id))?.feedback.batch.annotations[0].screenshot).toBe(pngImage);
+});
+
+it("adds an image that arrives after its comment, from the reviewer who sent the round", async () => {
+  const { project, from } = fresh();
+  const sent = widgetExport({ project, comments: ["With an image.", "Without one."] });
+  const receipt = await receiveRound(sent, from, reviewer, noPulls);
+  const [withImage] = sent.batch.annotations;
+  const target = { round: receipt!.id, comment: withImage.id, project };
+  const image = { type: "image/png", bytes: pngBytes };
+
+  expect(await attachImage(target, { name: "Someone Else", email: "else@example.com" }, image)).toBe(false);
+  expect(await attachImage({ ...target, comment: randomUUID() }, reviewer, image)).toBe(false);
+  expect(await attachImage({ ...target, project: "another/project" }, reviewer, image)).toBe(false);
+  expect(await attachImage(target, reviewer, image)).toBe(true);
+  expect(await attachImage(target, reviewer, image)).toBe(true);
+
+  expect((await roundComments(receipt!.id)).map((comment) => comment.image)).toEqual([true, false]);
+  expect((await roundExport(receipt!.id))?.feedback.batch.annotations[0].screenshot).toBe(pngImage);
+});
+
+it("refuses an export that is not from the preview it was sent from", async () => {
+  const { project, from } = fresh();
+
+  expect(await receiveRound(widgetExport({ project, origin: "https://example.com" }), from, reviewer, noPulls)).toBeNull();
+  expect(await receiveRound(widgetExport({ project: "another/project" }), from, reviewer, noPulls)).toBeNull();
+  expect(await receiveRound({ format: "something-else" }, from, reviewer, noPulls)).toBeNull();
+  expect(await listRounds(project)).toHaveLength(0);
+});
+
+it("takes a round and its image over HTTP from a signed-in reviewer on a project preview", async () => {
+  const project = "mangomint/mt-www";
+  const verifier = randomBytes(32).toString("base64url");
+  const challenge = createHash("sha256").update(verifier).digest("base64url");
+  const code = await issueCode({ ...reviewer, expires: Math.floor(Date.now() / 1000) + 3600 }, project, preview, challenge);
+  const { token } = (await exchangeCode(project, preview, code!, verifier))!;
+  const url = `https://qa.example/api/qa-submissions?project=${encodeURIComponent(project)}`;
+  const sent = widgetExport({ pr: "1544", comments: [`Sent over HTTP ${randomUUID()}`] });
+  const post = (headers: Record<string, string>, body = JSON.stringify(sent)) =>
+    sendRound(new Request(url, { method: "POST", headers, body }));
+  const signedIn = { Origin: preview, Authorization: `Bearer ${token}` };
+
+  expect((await post({ Origin: "https://evil.example", "Content-Type": "application/json" })).status).toBe(403);
+  expect((await post({ Origin: preview, "Content-Type": "application/json" })).status).toBe(401);
+  expect((await post({ ...signedIn, "Content-Type": "text/plain" })).status).toBe(415);
+  expect((await post({ ...signedIn, "Content-Type": "application/json" }, "{")).status).toBe(400);
+
+  const created = await post({ ...signedIn, "Content-Type": "application/json" });
+  expect(created.status).toBe(201);
+  expect(created.headers.get("Access-Control-Allow-Origin")).toBe(preview);
+  const { id, comments } = await created.json();
+  expect(comments).toBe(1);
+  expect((await post({ ...signedIn, "Content-Type": "application/json" })).status).toBe(200);
+
+  const comment = sent.batch.annotations[0].id;
+  const put = (headers: Record<string, string>, round = id) =>
+    sendImage(new Request(`https://qa.example/api/qa-submissions/${round}/images/${comment}?project=${encodeURIComponent(project)}`, { method: "PUT", headers, body: pngBytes }), {
+      params: Promise.resolve({ round, comment }),
+    });
+  expect((await put({ Origin: preview, "Content-Type": "image/png" })).status).toBe(401);
+  expect((await put({ ...signedIn, "Content-Type": "image/gif" })).status).toBe(415);
+  expect((await put({ ...signedIn, "Content-Type": "image/png" }, "0".repeat(64))).status).toBe(404);
+  expect((await put({ ...signedIn, "Content-Type": "image/png" })).status).toBe(204);
+  expect((await roundComments(id))[0].image).toBe(true);
+});

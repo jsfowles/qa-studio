@@ -118,6 +118,8 @@ const projectSchema = z.object({
 export type Project = z.infer<typeof projectSchema>;
 
 export const feedbackFileLimit = 25_000_000;
+/** The most one request to QA Studio can carry. */
+export const roundRequestLimit = 4_000_000;
 export const feedbackSchema = z
   .object({
     format: z.literal("qa-studio"),

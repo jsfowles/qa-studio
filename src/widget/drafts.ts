@@ -82,15 +82,6 @@ class DraftPersistence {
     return this.restore(readSaved(raw));
   }
 
-  isPersisted(current: Annotation[]) {
-    if (!this.readable) return false;
-    try {
-      return sameSnapshot(current, readSaved(localStorage.getItem(this.key)));
-    } catch {
-      return false;
-    }
-  }
-
   sync(changedKey: string, current: Annotation[]) {
     if (!changedKey.startsWith(this.prefix) || !sameSnapshot(current, this.base)) return;
     return this.restore(readSaved(localStorage.getItem(this.key)));
@@ -359,8 +350,7 @@ export const useDrafts = ({ projectId, syncEnabled, onError, onStatus, onSyncErr
     refresh(disk.finishRound(latest.current, submitted));
   };
 
-  const isPersisted = () => disk.isPersisted(latest.current);
-  return { drafts, roundDrafts, removed, load, save, remove, undo, prepareExport, prepareSubmission, finishRound, isPersisted };
+  return { drafts, roundDrafts, removed, load, save, remove, undo, prepareExport, prepareSubmission, finishRound };
 };
 
 const px = (value: number) => `${Math.round(value * 100) / 100}px`;

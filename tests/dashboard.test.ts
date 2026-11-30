@@ -1,8 +1,8 @@
 import { expect, it, vi } from "vitest";
 import { handoffInstructions, projectPath, resolveDashboardPath, splitComment } from "../src/app/dashboard/format";
 import { database } from "../src/server/database";
-import { githubDetails, pullForBranch, roundExport, sessionKey } from "../src/server/dashboard";
-import { saveDemoFeedback } from "../src/server/demo-storage";
+import { githubDetails, pullForBranch, roundExport } from "../src/server/dashboard";
+import { receiveRound, sessionKey } from "../src/server/round-intake";
 
 it("keeps single-sentence comments intact and splits longer feedback", () => {
   expect(splitComment("Make this blue. Use the link color.")).toEqual({
@@ -27,22 +27,22 @@ it.skipIf(process.env.QA_VERIFY_DEV !== "1")(
       const original = await roundExport(source.round_id);
       const feedback = structuredClone(original!.feedback);
       feedback.project.id = feedback.batch.projectId = project;
+      const from = { project, origin: new URL(feedback.project.previewUrl).origin };
       const reviewer = { name: "Local check", email: null };
-      const first = { id: crypto.randomUUID(), feedback };
-      const second = { id: crypto.randomUUID(), feedback };
-      expect(
-        await Promise.all([
-          saveDemoFeedback(first, reviewer),
-          saveDemoFeedback(second, reviewer),
-        ])
-      ).toEqual(["created", "created"]);
-      expect(await saveDemoFeedback(first, reviewer)).toBe("duplicate");
+      const other = structuredClone(feedback);
+      other.batch.annotations[0].comment += " (second round)";
+      const [first, second] = await Promise.all([
+        receiveRound(feedback, from, reviewer),
+        receiveRound(other, from, reviewer),
+      ]);
+      expect([first?.status, second?.status]).toEqual(["created", "created"]);
+      expect((await receiveRound(feedback, from, reviewer))?.status).toBe("duplicate");
       expect(
         (
           await db`select number from qa_rounds where project=${project} order by number`
         ).map((r) => r.number)
       ).toEqual([1, 2]);
-      expect((await roundExport(first.id))?.feedback).toEqual(feedback);
+      expect((await roundExport(first!.id))?.feedback).toEqual(feedback);
     } finally {
       await db.begin(async (tx) => {
         await tx`delete from qa_screenshots where round_id in (select id from qa_rounds where project=${project})`;

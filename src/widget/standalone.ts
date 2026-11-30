@@ -61,37 +61,6 @@ const mountWidget = (opts: WidgetOptions = {}) => {
     host,
     shadow,
   };
-  if (/^\/prototype(?:\/(?:index\.html)?)?$/.test(location.pathname) && document.getElementById("qa-demo")) {
-    cfg.submit = {
-      send: async (json, canLeavePage) => {
-        const response = await fetch("/api/qa-submissions", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: json,
-          signal: AbortSignal.timeout(20_000),
-        }).catch(() => null);
-        if (response?.status === 401) {
-          if (!canLeavePage()) {
-            throw new Error("Finish editing and save your drafts before signing in. If browser storage is unavailable, use Copy JSON to keep them.");
-          }
-          const returnTo = `${location.pathname}${location.search}${location.hash}`;
-          const params = new URLSearchParams({ for: "demo", returnTo });
-          location.assign(`/sign-in?${params}`);
-          return false;
-        }
-        if (response?.status === 413) {
-          throw new Error("This submission is too large. Remove an attachment and try again.");
-        }
-        if (response?.status !== 201 && response?.status !== 200) {
-          throw new Error("QA couldn’t be submitted. Your drafts are kept. Try again.");
-        }
-        if (!response.headers.get("Content-Type")?.startsWith("application/json")) {
-          throw new Error("The demo receiver is unavailable. Your drafts are kept.");
-        }
-        return true;
-      },
-    };
-  }
   const root = createRoot(mount);
   const stopMotion = animateLayout(mount);
   let disposed = false;

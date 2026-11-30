@@ -27,7 +27,6 @@ type GoogleIdentity = {
 type Props = {
   clientId: string;
   domain: string;
-  returnTo?: string;
   onSignedIn?: () => void;
   dashboard?: boolean;
 };
@@ -35,7 +34,6 @@ type Props = {
 const GoogleSignIn = ({
   clientId,
   domain,
-  returnTo,
   onSignedIn,
   dashboard,
 }: Props) => {
@@ -52,7 +50,7 @@ const GoogleSignIn = ({
 
     if (response?.ok) {
       if (onSignedIn) onSignedIn();
-      else window.location.replace(returnTo ?? "/dashboard");
+      else window.location.replace("/dashboard");
     } else {
       setError(
         response?.status === 401

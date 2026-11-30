@@ -41,7 +41,7 @@ export type WidgetConfig = {
   brand?: { name?: string; logo?: string; accent?: string };
   breakpoints: Project["breakpoints"];
   submit?: {
-    send: (json: string, canLeavePage: () => boolean) => Promise<boolean>;
+    send: (json: string) => Promise<boolean>;
   };
   host: HTMLElement;
   shadow: ShadowRoot;
@@ -456,9 +456,8 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
     setError("");
     setStatus("");
     try {
-      const canLeavePage = () => !editRef.current && drafts.isPersisted();
       const batch = drafts.prepareSubmission(project);
-      if (await cfg.submit.send(batch.text, canLeavePage)) {
+      if (await cfg.submit.send(batch.text)) {
         setSubmittedCount(batch.annotations.length);
         try {
           drafts.finishRound(batch.annotations);
