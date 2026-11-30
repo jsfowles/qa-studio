@@ -87,7 +87,7 @@ export const imageTypes = ["image/png", "image/jpeg", "image/webp"];
 export const imageLimit = 2_000_000;
 
 /**
- * Adds the image for one comment of a round, when the same reviewer sent that round for that project in the last day.
+ * Sets the image for one comment of a round, when the same reviewer sent that round for that project in the last day.
  * False when there is no such comment.
  */
 export const attachImage = async (
@@ -101,6 +101,6 @@ export const attachImage = async (
       AND r.reviewer_email IS NOT DISTINCT FROM ${reviewer.email} AND r.created_at > now() - interval '1 day'`;
   if (!found) return false;
   await db`INSERT INTO qa_screenshots VALUES (${target.round},${target.comment},${image.type},${image.bytes})
-    ON CONFLICT (round_id,comment_id) DO NOTHING`;
+    ON CONFLICT (round_id,comment_id) DO UPDATE SET content_type=excluded.content_type, image=excluded.image`;
   return true;
 };

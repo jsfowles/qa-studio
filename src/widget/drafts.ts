@@ -85,12 +85,40 @@ export class DraftStore {
     if (!this.storage) return null;
     let raw: string | null;
     try {
+      this.adoptQueryPages();
       raw = this.storage.getItem(this.key);
     } catch {
       this.storage = null;
       return null;
     }
     return this.restore(readSaved(raw));
+  }
+
+  // Drafts used to be kept per URL, query string included. A page is now its path, so those move here.
+  private adoptQueryPages() {
+    const page = this.key.slice(this.prefix.length);
+    const older = this.keys().filter((key) => key !== this.key && key.slice(this.prefix.length).split("?")[0] === page);
+    if (!older.length) return;
+    try {
+      const drafts = new Map(this.read().map((item) => [item.id, item]));
+      for (const key of older) {
+        for (const item of this.read(key)) if (!drafts.has(item.id)) drafts.set(item.id, item);
+      }
+      this.storage!.setItem(this.key, JSON.stringify({ version: 2, drafts: [...drafts.values()] }));
+      for (const key of older) this.storage!.removeItem(key);
+    } catch {
+      /* They stay where they were and are still sent with the round. */
+    }
+  }
+
+  /** Whether everything shown on this page is also on disk, so leaving the page loses nothing. */
+  isPersisted(current: Annotation[]) {
+    if (!this.storage) return false;
+    try {
+      return sameSnapshot(current, this.read());
+    } catch {
+      return false;
+    }
   }
 
   sync(changedKey: string, current: Annotation[]) {
@@ -370,5 +398,7 @@ export const useDrafts = ({ projectId, syncEnabled, onError, onStatus, onSyncErr
     refresh(disk.finishRound(latest.current, submitted));
   };
 
-  return { drafts, roundDrafts, removed, load, save, remove, undo, prepareExport, prepareSubmission, finishRound };
+  const isPersisted = () => disk.isPersisted(latest.current);
+
+  return { drafts, roundDrafts, removed, load, save, remove, undo, prepareExport, prepareSubmission, finishRound, isPersisted };
 };

@@ -421,7 +421,12 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
     setStatus("");
     try {
       const batch = drafts.prepareSubmission(project);
-      if ((await cfg.connection.send(batch)) === "sent") {
+      const keepUnsavedComments = () => {
+        if (!drafts.isPersisted()) {
+          throw new Error("These comments aren’t saved in this browser, so leaving to sign in would lose them. Copy JSON to keep them.");
+        }
+      };
+      if ((await cfg.connection.send(batch, keepUnsavedComments)) === "sent") {
         setSubmittedCount(batch.annotations.length);
         try {
           drafts.finishRound(batch.annotations);
@@ -445,8 +450,10 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
   useEffect(() => {
     if (!ready || !cfg.connection) return;
     let current = true;
-    void cfg.connection.returnedToSend().then((returned) => {
-      if (current && returned) sendAfterSignIn();
+    void cfg.connection.returnedFromSignIn().then((result) => {
+      if (!current) return;
+      if (result === "signed-in") sendAfterSignIn();
+      else if (result === "failed") setError("Sign-in didn’t finish. Submit QA to try again.");
     });
     return () => {
       current = false;

@@ -21,7 +21,10 @@ const pointText = ({ x, y }: Point) => `(${px(x)}, ${px(y)})`;
 
 const promptMarkup = (mark: Mark, viewport: Frame) => {
   const anchors = mark.anchors?.map(({ selector }) => selector).join(" → ");
-  const geometry = `Document endpoints: ${pointText(mark.points[0])} → ${pointText(mark.points[mark.points.length - 1])}.`;
+  // Rounds stored before the freehand tool was retired still carry its marks.
+  const geometry = (mark.kind as string) === "draw"
+    ? "See the annotations in this JSON for the full drawing path."
+    : `Document endpoints: ${pointText(mark.points[0])} → ${pointText(mark.points[mark.points.length - 1])}.`;
   return `Markup: ${mark.kind} at ${frameText(mark.frame ?? viewport)}. ${geometry}${anchors ? ` Anchors: ${anchors}` : ""}`;
 };
 

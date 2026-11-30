@@ -314,6 +314,8 @@ try {
       await page.keyboard.press("Control+Enter");
       await expect(attachments).toBeVisible();
       await page.keyboard.press("Escape");
+      // Focus returns to the menu's button a frame later; typing before then would go to the button.
+      await expect(panel.locator('[aria-controls="qa-attachments"]')).toBeFocused();
       const comment = panel.locator("#qa-comment");
       const commentText = await comment.inputValue();
       await comment.evaluate((field) => {

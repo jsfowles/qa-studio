@@ -66,14 +66,47 @@ it("picks up another tab's change only while this tab has nothing unsaved", () =
   expect(texts(right.sync(changedKey, seen)!)).toEqual(["Added elsewhere."]);
 });
 
-it("treats a page as its path, whatever the query string", () => {
+it("keeps each page's drafts apart, under the key earlier versions used", () => {
   const storage = memoryStorage();
   const saved = tab(storage, pricing);
   saved.load();
   saved.save([comment("On the pricing page.")], keep);
 
-  expect(texts(tab(storage, pricing).load()!)).toEqual(["On the pricing page."]);
+  expect(storage.key(0)).toBe(
+    "qa-studio:file:v1:https%3A%2F%2Fdeploy-preview-1544--mangomint-www.netlify.app:mangomint%2Fmt-www::unknown:https://deploy-preview-1544--mangomint-www.netlify.app/pricing/",
+  );
   expect(tab(storage, `${preview}/about/`).load()).toEqual([]);
+});
+
+it("brings drafts saved under a query string onto the page they belong to", () => {
+  const storage = memoryStorage();
+  const older = tab(storage, `${pricing}?plan=pro`);
+  older.load();
+  older.save([comment("Saved with a query string.")], keep);
+  const here = tab(storage);
+  const found = here.load()!;
+  expect(texts(found)).toEqual(["Saved with a query string."]);
+  here.save([...found, comment("Saved on the page.")], keep);
+
+  expect(texts(tab(storage).load()!).sort()).toEqual(["Saved on the page.", "Saved with a query string."]);
+  expect(storage.length).toBe(1);
+});
+
+it("knows when a comment exists only in this tab", () => {
+  const storage = memoryStorage();
+  const here = tab(storage);
+  here.load();
+  let current: Annotation[] = [];
+  here.save([comment("On disk.")], (saved) => (current = saved));
+  expect(here.isPersisted(current)).toBe(true);
+
+  storage.setItem = () => {
+    throw new Error("QuotaExceededError");
+  };
+  expect(() => here.save([...current, comment("Did not fit.")], (saved) => (current = saved))).toThrow("storage is full");
+  expect(texts(current)).toEqual(["On disk.", "Did not fit."]);
+  expect(here.isPersisted(current)).toBe(false);
+  expect(tab(null).isPersisted([])).toBe(false);
 });
 
 it("sends every draft on the preview as one round, then forgets them", () => {

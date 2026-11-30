@@ -8,10 +8,11 @@ export type ProjectConnection = {
   /**
    * Sends a round to the project, signing the reviewer in first when needed.
    * "left" means the page is on its way to sign-in and will come back.
+   * `beforeLeaving` runs just before that, and throws to keep the reviewer on the page.
    */
-  send(round: { text: string; annotations: Annotation[] }): Promise<"sent" | "left">;
-  /** True once, on the page load that comes back from the sign-in a send started. */
-  returnedToSend(): Promise<boolean>;
+  send(round: { text: string; annotations: Annotation[] }, beforeLeaving: () => void): Promise<"sent" | "left">;
+  /** Reported once, on the page load that comes back from the sign-in a send started. */
+  returnedFromSignIn(): Promise<"signed-in" | "failed" | null>;
 };
 
 const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes))
@@ -29,7 +30,7 @@ export const connectProject = (studio: string, project: ProjectConnection["proje
   const pendingKey = key + ":return";
   const notConnected = () => new Error(`This preview isn’t connected to ${project.id}. Copy JSON instead.`);
   let grant: Grant | null = null;
-  let cameBackToSend = false;
+  let signInResult: "signed-in" | "failed" | null = null;
   // Guards against bouncing to sign-in again when a fresh grant is refused.
   let justSignedIn = false;
 
@@ -57,10 +58,14 @@ export const connectProject = (studio: string, project: ProjectConnection["proje
       history.replaceState(history.state, "", url.href);
       window.scrollTo(0, pending.scroll);
       const response = await fetch(access, { method: "POST", credentials: "omit", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code, verifier: pending.verifier }), signal: AbortSignal.timeout(20000) });
-      if (!response.ok) return;
+        body: JSON.stringify({ code, verifier: pending.verifier }), signal: AbortSignal.timeout(20000) }).catch(() => null);
+      if (!response?.ok) {
+        signInResult = "failed";
+        return;
+      }
       remember(await response.json() as Grant);
-      cameBackToSend = justSignedIn = true;
+      signInResult = "signed-in";
+      justSignedIn = true;
       return;
     }
     const token = sessionStorage.getItem(key);
@@ -92,16 +97,16 @@ export const connectProject = (studio: string, project: ProjectConnection["proje
 
   return {
     project,
-    returnedToSend: async () => {
+    returnedFromSignIn: async () => {
       await restored;
-      const returned = cameBackToSend;
-      cameBackToSend = false;
-      return returned;
+      const result = signInResult;
+      signInResult = null;
+      return result;
     },
-    send: async ({ text, annotations }) => {
+    send: async ({ text, annotations }, beforeLeaving) => {
       await restored;
       const fresh = justSignedIn;
-      cameBackToSend = justSignedIn = false;
+      justSignedIn = false;
       // Images follow in their own requests, so one large round still fits.
       const comments = JSON.parse(text) as { batch: { annotations: { screenshot: unknown }[] } };
       for (const item of comments.batch.annotations) item.screenshot = null;
@@ -114,6 +119,7 @@ export const connectProject = (studio: string, project: ProjectConnection["proje
         const check = await fetch(access, { credentials: "omit", cache: "no-store", signal: AbortSignal.timeout(15000) }).catch(() => null);
         if (check?.status === 403) throw notConnected();
         if (check?.status !== 401) throw new Error("QA Studio can’t be reached. Your drafts are kept.");
+        beforeLeaving();
         await signIn();
         return "left";
       }
@@ -123,6 +129,7 @@ export const connectProject = (studio: string, project: ProjectConnection["proje
       if (response.status === 401) {
         forget();
         if (fresh) throw new Error("Sign-in didn’t work. Your drafts are kept. Try again.");
+        beforeLeaving();
         await signIn();
         return "left";
       }

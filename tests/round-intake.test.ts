@@ -26,6 +26,16 @@ beforeAll(async () => {
 });
 afterAll(() => stop());
 
+it("applies each migration once", async () => {
+  const { migrate } = await import("../scripts/setup-storage.mjs");
+  const { database } = await import("../src/server/database");
+  expect(await migrate(database())).toEqual([]);
+  expect((await database()`SELECT name FROM qa_migrations ORDER BY name`).map((row) => row.name)).toEqual([
+    "001-rounds-and-sessions.sql",
+    "002-one-session-rule.sql",
+  ]);
+});
+
 it("numbers rounds within their session", async () => {
   const { project, from } = fresh();
   const send = (branch: string, comment: string) =>
@@ -90,7 +100,7 @@ it("adds an image that arrives after its comment, from the reviewer who sent the
   expect(await attachImage(target, { name: "Someone Else", email: "else@example.com" }, image)).toBe(false);
   expect(await attachImage({ ...target, comment: randomUUID() }, reviewer, image)).toBe(false);
   expect(await attachImage({ ...target, project: "another/project" }, reviewer, image)).toBe(false);
-  expect(await attachImage(target, reviewer, image)).toBe(true);
+  expect(await attachImage(target, reviewer, { type: "image/jpeg", bytes: Buffer.from("an earlier image") })).toBe(true);
   expect(await attachImage(target, reviewer, image)).toBe(true);
 
   expect((await roundComments(receipt!.id)).map((comment) => comment.image)).toEqual([true, false]);
@@ -138,6 +148,11 @@ it("takes a round and its image over HTTP from a signed-in reviewer on a project
   expect((await put({ Origin: preview, "Content-Type": "image/png" })).status).toBe(401);
   expect((await put({ ...signedIn, "Content-Type": "image/gif" })).status).toBe(415);
   expect((await put({ ...signedIn, "Content-Type": "image/png" }, "0".repeat(64))).status).toBe(404);
+  const tooLarge = await sendImage(
+    new Request(`https://qa.example/api/qa-submissions/${id}/images/${comment}?project=${encodeURIComponent(project)}`, { method: "PUT", headers: { ...signedIn, "Content-Type": "image/png" }, body: Buffer.alloc(2_000_001) }),
+    { params: Promise.resolve({ round: id, comment }) },
+  );
+  expect(tooLarge.status).toBe(413);
   expect((await put({ ...signedIn, "Content-Type": "image/png" })).status).toBe(204);
   expect((await roundComments(id))[0].image).toBe(true);
 });
