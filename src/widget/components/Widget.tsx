@@ -32,17 +32,13 @@ import { ReviewToolbar, toolbarShortcut, usePopoverRef, useToolbarShortcuts } fr
 import { useDrawing } from "../useDrawing";
 import { useElementPicker } from "../useElementPicker";
 import { copyJson, useDrafts } from "../drafts";
+import type { ProjectConnection } from "../project-connection";
 
 export type WidgetConfig = {
-  projectId?: string;
-  review?: Pick<Project, "pr" | "branch">;
-  loadEditor?: () => Annotation | undefined;
-  trackEditor?: (value: Annotation | null) => void;
+  /** Set when the script tag names a project. Without it the widget only copies JSON. */
+  connection?: ProjectConnection;
   brand?: { name?: string; logo?: string; accent?: string };
   breakpoints: Project["breakpoints"];
-  submit?: {
-    send: (json: string) => Promise<boolean>;
-  };
   host: HTMLElement;
   shadow: ShadowRoot;
 };
@@ -58,9 +54,10 @@ const parseBreakpoints = (value: unknown) => {
 };
 
 const localProject = (cfg: WidgetConfig): Project => ({
-  ...cfg.review,
-  id: cfg.projectId ?? "page-feedback",
-  name: cfg.brand?.name || cfg.projectId || "Page feedback",
+  pr: cfg.connection?.project.pr,
+  branch: cfg.connection?.project.branch,
+  id: cfg.connection?.project.id ?? "page-feedback",
+  name: cfg.brand?.name || cfg.connection?.project.id || "Page feedback",
   previewUrl: capturePageUrl(),
   origins: [location.origin],
   breakpoints: parseBreakpoints(cfg.breakpoints),
@@ -78,11 +75,9 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
   const nativeAttachments = typeof cfg.host.showPopover === "function";
   const [railFocus, setRailFocus] = useState("qa-rail-comment");
   const [project, setProject] = useState<Project | null>(null);
-  const [edit, setEdit] = useState<Annotation | null>(() => cfg.loadEditor?.() ?? null);
-  const [mode, setMode] = useState<ReviewMode>(edit ? "edit" : "list");
-  const [open, setOpen] = useState(Boolean(edit) || innerWidth > 480);
-  const trackEditor = useEffectEvent(() => cfg.trackEditor?.(edit));
-  useEffect(() => { trackEditor(); }, [edit]);
+  const [edit, setEdit] = useState<Annotation | null>(null);
+  const [mode, setMode] = useState<ReviewMode>("list");
+  const [open, setOpen] = useState(innerWidth > 480);
   const [pins, setPins] = useState(() => {
     try {
       return localStorage.getItem("qa-studio:show-pins") !== "false";
@@ -99,7 +94,7 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
   const submissionPending = useRef(false);
   const [ready, setReady] = useState(false);
   const drafts = useDrafts({
-    projectId: cfg.projectId,
+    projectId: cfg.connection?.project.id,
     syncEnabled: Boolean(project && mode === "list"),
     onError: noteError,
     onStatus: setStatus,
@@ -450,14 +445,14 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
     }
   };
   const submitFeedback = async () => {
-    if (!cfg.submit || !project || !ready || submissionPending.current) return;
+    if (!cfg.connection || !project || !ready || submissionPending.current) return;
     submissionPending.current = true;
     setSubmitting(true);
     setError("");
     setStatus("");
     try {
       const batch = drafts.prepareSubmission(project);
-      if (await cfg.submit.send(batch.text)) {
+      if ((await cfg.connection.send(batch)) === "sent") {
         setSubmittedCount(batch.annotations.length);
         try {
           drafts.finishRound(batch.annotations);
@@ -473,6 +468,21 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
       setSubmitting(false);
     }
   };
+  const sendAfterSignIn = useEffectEvent(() => {
+    setOpen(true);
+    setTray("drafts");
+    void submitFeedback();
+  });
+  useEffect(() => {
+    if (!ready || !cfg.connection) return;
+    let current = true;
+    void cfg.connection.returnedToSend().then((returned) => {
+      if (current && returned) sendAfterSignIn();
+    });
+    return () => {
+      current = false;
+    };
+  }, [ready, cfg.connection]);
   useLayoutEffect(() => {
     if (viewedJson) cfg.shadow.getElementById("qa-json")?.focus();
   }, [cfg.shadow, viewedJson]);
@@ -581,7 +591,7 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
               }}
               canCopy={canComment && draftCount > 0}
               onCopy={() => void copyFeedback()}
-              onSubmit={cfg.submit && (() => void submitFeedback())}
+              onSubmit={cfg.connection && (() => void submitFeedback())}
               canSubmit={canComment && draftCount > 0}
               submitting={submitting}
               submittedCount={submittedCount}

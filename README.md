@@ -10,7 +10,7 @@ Add the public script once in the site's preview layout.
 <script defer src="https://qa-studio-fawn.vercel.app/qa-studio.js" data-project="mangomint/mt-www"></script>
 ```
 
-QA Studio registers each project's allowed preview origins on the server. Reviewers select **Sign in to QA** and use their work Google account to open the tools. Copy JSON and Submit QA both use the project ID from the tag.
+With `data-project`, the Drafts panel adds **Submit QA**. A reviewer comments and copies JSON without signing in, and signs in with their work Google account the first time they submit. QA Studio accepts rounds only from the preview hosts listed for the project in `src/server/projects.ts`. Add `data-branch` so a round can be matched to its pull request. Without `data-project`, the widget copies JSON and has no Submit button.
 
 Use HTTPS or localhost for clipboard access. Run `npm run dev` and open `/prototype/` to try the widget locally.
 

@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { Widget, type WidgetConfig } from "./components/Widget";
 import { capturePageUrl } from "./capture";
 import { defaultBreakpoints } from "./model";
-import { ProjectWidget } from "./components/ProjectWidget";
+import { connectProject } from "./project-connection";
 import { animateLayout } from "./motion";
 import styles from "./components/Widget.module.scss";
 import widgetCss from "./components/Widget.module.scss?inline";
@@ -55,7 +55,11 @@ const mountWidget = (opts: WidgetOptions = {}) => {
   shadow.append(mount);
   document.body.append(host);
   const cfg: WidgetConfig = {
-    review: { pr: script?.dataset.pr?.trim() || undefined, branch: script?.dataset.branch?.trim() || undefined },
+    connection: projectId && studio ? connectProject(studio, {
+      id: projectId,
+      pr: script?.dataset.pr?.trim().match(/^[1-9]\d{0,9}$/)?.[0],
+      branch: script?.dataset.branch?.trim().slice(0, 255) || undefined,
+    }) : undefined,
     breakpoints: opts.breakpoints || defaultBreakpoints,
     brand,
     host,
@@ -80,12 +84,7 @@ const mountWidget = (opts: WidgetOptions = {}) => {
   const render = () => {
     page = capturePageUrl();
     api.pagePath = location.pathname;
-    if (projectId && studio) {
-      root.render(createElement(ProjectWidget, { page, project: projectId, studio, cfg }));
-    } else if (localDemo) {
-      root.render(createElement(Widget, { key: page, cfg }));
-    }
-
+    root.render(createElement(Widget, { key: page, cfg }));
   };
   const timer = window.setInterval(() => {
     if (page !== capturePageUrl()) render();
@@ -105,10 +104,7 @@ try {
 
 const projectId = script?.dataset.project?.trim();
 const studio = script?.src ? new URL(script.src).origin : undefined;
-const localDemo = (!studio || studio === location.origin) && /^\/prototype(?:\/|$)/.test(location.pathname) && Boolean(document.getElementById("qa-demo"));
-const start = () => {
-  if ((projectId && studio) || localDemo) mountWidget(opts);
-};
+const start = () => mountWidget(opts);
 
 if (document.readyState === "loading") {
   document.addEventListener("DOMContentLoaded", start, { once: true });

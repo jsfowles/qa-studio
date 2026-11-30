@@ -10,16 +10,40 @@ const bundle = await readFile(
   new URL("../dist/standalone/qa-studio.js", import.meta.url)
 );
 const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Review fixture</title>
-<style>body{margin:0;background:#fbfaf8;color:#273144;font:16px system-ui}main{width:min(80vw,1000px);margin:80px auto}article{box-sizing:border-box;height:120px;padding:20px;border:1px solid #ddd;background:white}article+article{margin-top:40px}h1{font-size:22px;margin:0}p{margin:0}body{min-height:1600px}@media(max-width:600px){main{width:calc(100% - 32px);margin-top:40px}}</style></head><body><main id="qa-demo"><article id="first" tabindex="0"><h1>First block</h1></article><article id="second" tabindex="0"><p>Second block</p></article><section style="margin-top:100px"><h2 id="layout-heading" style="margin:0 0 60px;font-size:32px;line-height:40px"><span id="layout-text" style="position:relative;top:5px">A heading that wraps onto several lines on a narrow screen</span></h2><article id="layout-card">Card</article><h2 style="margin:60px 0"><span id="partial-text">Partial</span> heading text</h2><h2 style="margin:60px 0"><a href="#first"><span id="linked-text">Linked heading text</span></a></h2></section></main><script defer src="/qa-studio.js"></script></body></html>`;
-const server = createServer((req, res) => {
-  if (req.url === "/favicon.ico") {
-    res.writeHead(204);
-    res.end();
-    return;
+<style>body{margin:0;background:#fbfaf8;color:#273144;font:16px system-ui}main{width:min(80vw,1000px);margin:80px auto}article{box-sizing:border-box;height:120px;padding:20px;border:1px solid #ddd;background:white}article+article{margin-top:40px}h1{font-size:22px;margin:0}p{margin:0}body{min-height:1600px}@media(max-width:600px){main{width:calc(100% - 32px);margin-top:40px}}</style></head><body><main><article id="first" tabindex="0"><h1>First block</h1></article><article id="second" tabindex="0"><p>Second block</p></article><section style="margin-top:100px"><h2 id="layout-heading" style="margin:0 0 60px;font-size:32px;line-height:40px"><span id="layout-text" style="position:relative;top:5px">A heading that wraps onto several lines on a narrow screen</span></h2><article id="layout-card">Card</article><h2 style="margin:60px 0"><span id="partial-text">Partial</span> heading text</h2><h2 style="margin:60px 0"><a href="#first"><span id="linked-text">Linked heading text</span></a></h2></section></main><script defer src="/qa-studio.js"></script></body></html>`;
+// Pages under /project/ carry a project tag, and the server stands in for QA Studio.
+const projectHtml = html.replace(
+  '<script defer src="/qa-studio.js">',
+  '<script defer src="/qa-studio.js" data-project="mangomint/mt-www" data-branch="jakef/grow-130-cards">'
+);
+const studio = { access: 403, rounds: [], images: [] };
+const server = createServer(async (req, res) => {
+  const { pathname } = new URL(req.url, "http://fixture");
+  const json = (status, body) => {
+    res.writeHead(status, { "Content-Type": "application/json" });
+    res.end(body === undefined ? "" : JSON.stringify(body));
+  };
+  const expires = Math.floor(Date.now() / 1000) + 3600;
+  if (pathname === "/favicon.ico") return json(204);
+  if (pathname === "/api/qa-submissions/access") {
+    if (req.method === "POST") return json(200, { token: "test-grant", expires });
+    return req.headers.authorization ? json(200, { expires }) : json(studio.access);
   }
-  const js = req.url === "/qa-studio.js";
+  if (pathname === "/api/qa-submissions" && req.method === "POST") {
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    studio.rounds.push({ authorization: req.headers.authorization, export: JSON.parse(body) });
+    return json(201, { id: "a".repeat(64), comments: 1 });
+  }
+  if (pathname.startsWith("/api/qa-submissions/") && req.method === "PUT") {
+    let bytes = 0;
+    for await (const chunk of req) bytes += chunk.length;
+    studio.images.push({ pathname, type: req.headers["content-type"], bytes });
+    return json(204);
+  }
+  const js = pathname === "/qa-studio.js";
   res.setHeader("Content-Type", js ? "text/javascript" : "text/html");
-  res.end(js ? bundle : html);
+  res.end(js ? bundle : pathname.startsWith("/project/") ? projectHtml : html);
 });
 await new Promise((done) => server.listen(0, "127.0.0.1", done));
 const url = `http://127.0.0.1:${server.address().port}/prototype/`;
@@ -94,6 +118,8 @@ try {
       await expect(moreButton).toBeFocused();
       const copyExport = async () => {
         await openDrafts();
+        // A tag that names no project copies JSON and offers nothing to send.
+        await expect(panel.getByRole("button", { name: "Submit QA", exact: true })).toHaveCount(0);
         await copy.click();
         await expect(drafts.getByRole("status")).toHaveText("JSON copied.");
         return page.evaluate(() => JSON.parse(window.qaCopy));
@@ -605,6 +631,48 @@ try {
       await moving.keyboard.press("Escape");
       expect((await atRest()).width).toBeCloseTo(idleRail.width, 0);
       await moving.close();
+      const preview = await (await browser.newContext({ viewport: { width: 1284, height: 1000 }, reducedMotion: "reduce" })).newPage();
+      preview.on("pageerror", (e) => errors.push(e.message));
+      await preview.addInitScript(() =>
+        Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (text) => { window.qaCopy = text; } } })
+      );
+      const previewUrl = new URL("/project/", url).href;
+      await preview.goto(previewUrl);
+      const signedOut = preview.getByRole("complementary", { name: "QA Studio" });
+      await signedOut.getByRole("button", { name: "Comment", exact: true }).click();
+      await preview.locator("#first").click({ position: { x: 100, y: 90 } });
+      await signedOut.locator("#qa-comment").fill("Sent after signing in.");
+      await signedOut.getByRole("button", { name: "Save comment", exact: true }).click();
+      await openDrafts(signedOut);
+      await signedOut.getByRole("button", { name: "Copy JSON", exact: true }).click();
+      const copied = await preview.evaluate(() => JSON.parse(window.qaCopy));
+      expect(copied.project).toMatchObject({ id: "mangomint/mt-www", branch: "jakef/grow-130-cards" });
+      const submit = signedOut.getByRole("button", { name: "Submit QA", exact: true });
+
+      studio.access = 403;
+      await submit.click();
+      await expect(signedOut.getByRole("alert")).toContainText("isn’t connected to mangomint/mt-www");
+      expect(studio.rounds).toHaveLength(0);
+
+      studio.access = 401;
+      await submit.click();
+      await preview.waitForURL(/\/widget\/sign-in\?/);
+      const signIn = new URL(preview.url()).searchParams;
+      expect(signIn.get("project")).toBe("mangomint/mt-www");
+      expect(signIn.get("target")).toBe(previewUrl);
+      expect(signIn.get("challenge")).toMatch(/^[A-Za-z0-9_-]{43}$/);
+
+      await preview.goto(previewUrl + "#qaStudioCode=" + "c".repeat(43));
+      const back = preview.getByRole("complementary", { name: "QA Studio" });
+      await expect(back.locator("#qa-round-receipt")).toContainText("1 comment sent to QA Studio.");
+      expect(preview.url()).toBe(previewUrl);
+      expect(studio.rounds).toHaveLength(1);
+      expect(studio.rounds[0].authorization).toBe("Bearer test-grant");
+      expect(studio.rounds[0].export.project.branch).toBe("jakef/grow-130-cards");
+      expect(studio.rounds[0].export.batch.annotations.map((item) => item.comment)).toEqual(["Sent after signing in."]);
+      expect(await preview.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("qa-studio:file:")).map((key) => JSON.parse(localStorage.getItem(key)).drafts.length))).toEqual([0]);
+      studio.rounds.length = 0;
+      await preview.context().close();
       expect(errors).toEqual([]);
       results.push({
         engine,
@@ -620,6 +688,8 @@ try {
         exactInlineSelection: true,
         pinsToggle: true,
         importRemoved: true,
+        plainTagCopiesOnly: true,
+        signInAtSubmit: true,
         failedDeletePreservesComment: true,
         copyKeepsDrafts: true,
         clipboardFailure: true,
