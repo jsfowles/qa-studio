@@ -5,7 +5,7 @@ import { pinPosition, placeMark, resolve, short, visible } from "../capture";
 import { MarkShape } from "./Marks";
 import { appliesAt, priorityNames, type Annotation, type Breakpoint, type DrawingTool, type Mark } from "../model";
 
-export type ReviewMode = "list" | "pick" | "edit" | "draw";
+import type { ReviewMode } from "../review-flow";
 
 const pageView = () => ({
   width: innerWidth,

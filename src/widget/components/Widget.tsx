@@ -5,6 +5,7 @@ import {
   useEffect,
   useEffectEvent,
   useLayoutEffect,
+  useReducer,
   useRef,
   useState,
 } from "react";
@@ -26,13 +27,14 @@ import {
   snapshotImage,
   visible,
 } from "../capture";
-import { PageOverlay, usePageView, type ReviewMode } from "./PageOverlay";
+import { PageOverlay, usePageView } from "./PageOverlay";
 import { ReviewPanel } from "./ReviewPanel";
 import { ReviewToolbar, toolbarShortcut, usePopoverRef, useToolbarShortcuts } from "./ReviewToolbar";
 import { useDrawing } from "../useDrawing";
 import { useElementPicker } from "../useElementPicker";
 import { copyJson, useDrafts } from "../drafts";
 import type { ProjectConnection } from "../project-connection";
+import { cancelReturnsToEditor, reviewFlow, startFlow, type Tray } from "../review-flow";
 
 export type WidgetConfig = {
   /** Set when the script tag names a project. Without it the widget only copies JSON. */
@@ -43,7 +45,6 @@ export type WidgetConfig = {
   shadow: ShadowRoot;
 };
 
-const clone = <T,>(value: T): T => structuredClone(value);
 const parseBreakpoints = (value: unknown) => {
   if (!Array.isArray(value) || value.length !== 3)
     throw new Error("This preview needs three configured breakpoint ranges.");
@@ -67,7 +68,9 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
   const logo = cfg.brand?.logo;
   const imageFocus = useRef("");
   const captureFocus = useRef("");
-  const [tray, setTray] = useState<"drafts" | { json: string; copyFailed?: boolean } | null>(null);
+  const [flow, dispatch] = useReducer(reviewFlow, innerWidth > 480, startFlow);
+  const { open, mode, edit, tray } = flow;
+  const setTray = (next: Tray | ((current: Tray) => Tray)) => dispatch({ type: "tray", tray: next });
   const trayOpen = tray !== null;
   const viewedExport = tray === "drafts" ? null : tray;
   const viewedJson = viewedExport?.json ?? null;
@@ -75,9 +78,6 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
   const nativeAttachments = typeof cfg.host.showPopover === "function";
   const [railFocus, setRailFocus] = useState("qa-rail-comment");
   const [project, setProject] = useState<Project | null>(null);
-  const [edit, setEdit] = useState<Annotation | null>(null);
-  const [mode, setMode] = useState<ReviewMode>("list");
-  const [open, setOpen] = useState(innerWidth > 480);
   const [pins, setPins] = useState(() => {
     try {
       return localStorage.getItem("qa-studio:show-pins") !== "false";
@@ -108,18 +108,17 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
   const picker = useElementPicker({
     host: cfg.host,
     enabled: mode === "pick",
+    reselecting: flow.reselecting,
     onSelect: (node, point, sameTarget) => selectTarget(node, point, sameTarget),
   });
   const drawing = useDrawing({
     host: cfg.host,
     enabled: mode === "draw",
+    tool: flow.tool,
     edit,
     onFinish: (mark) => {
-      if (mark) {
-        setEdit((old) => (old ? { ...old, marks: [...old.marks, mark] } : old));
-        setStatus("Markup added");
-      }
-      setMode("edit");
+      if (mark) setStatus("Markup added");
+      dispatch({ type: "drawn", mark });
       focusComment();
     },
   });
@@ -152,12 +151,10 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
   function leaveEditor() {
     focusList(editRef.current);
     setError("");
-    setEdit(null);
-    setMode("list");
+    dispatch({ type: "leaveEditor" });
   }
   const togglePanel = (next: boolean) => {
-    setOpen(next);
-    setTray(null);
+    dispatch({ type: "panel", open: next });
     focusPanel(next ? `.${toolbarStyles.qaRail} button[tabindex="0"]` : `.${styles.launcher}`);
   };
 
@@ -222,54 +219,35 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
   }, []);
   const selectTarget = (node: Element, point: Point | undefined, sameTarget: boolean) => {
     if (!project) return;
-    if (sameTarget) {
-      setMode("edit");
-      focusComment();
-      return;
+    if (sameTarget) dispatch({ type: "sameTarget" });
+    else {
+      dispatch({
+        type: "target",
+        capture: captureTarget(node, project, point),
+        id: crypto.randomUUID(),
+        now: new Date().toISOString(),
+      });
     }
-    const previous = edit;
-    const capture = captureTarget(node, project, point);
-    setEdit({
-      id: previous?.id || crypto.randomUUID(),
-      comment: previous?.comment || "",
-      priority: previous?.priority || "medium",
-      repeatAsk: previous?.repeatAsk,
-      capture,
-      targets: previous?.targets ?? { breakpoints: [capture.breakpoint.id] },
-      video: previous?.video,
-      marks: [],
-      screenshot: null,
-      createdAt: previous?.createdAt || new Date().toISOString(),
-    });
-    setOpen(true);
-    setMode("edit");
     focusComment();
   };
 
   const beginPick = () => {
     setSubmittedCount(0);
-    picker.cancel();
-    setTray(null);
     setStatus("");
     setError("");
-    setEdit(null);
-    setMode("pick");
-    setOpen(true);
+    dispatch({ type: "pick" });
   };
 
   const endInteraction = () => {
-    const wasReselecting = picker.cancel();
-    const back = mode === "draw" || (wasReselecting && Boolean(edit));
-    drawing.cancel();
-    setMode(back ? "edit" : "list");
+    const back = cancelReturnsToEditor(flow);
+    dispatch({ type: "cancel" });
     if (back) focusComment();
     else focusPanel("#qa-rail-comment", `.${styles.launcher}`);
   };
 
   const reselect = () => {
     if (!edit) return;
-    picker.reselect(edit.capture.selector);
-    setMode("pick");
+    dispatch({ type: "reselect" });
     focusPanel("#qa-rail-comment");
   };
 
@@ -299,10 +277,8 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
   function openDraft(item: Annotation) {
     setAttachId(null);
     setStatus("");
-    setEdit(clone(item));
-    setMode("edit");
+    dispatch({ type: "openDraft", draft: item });
     setError("");
-    setOpen(true);
     focusComment();
   }
   const saveDraft = () => {
@@ -328,8 +304,7 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
 
   const removeDraft = () => {
     if (!edit || !deleteDraft(edit)) return;
-    setEdit(null);
-    setMode("list");
+    dispatch({ type: "leaveEditor" });
   };
 
   const undoRemove = () => {
@@ -342,8 +317,7 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
 
   const startDrawing = (kind: DrawingTool) => {
     if (!edit) return;
-    drawing.start(kind);
-    setMode("draw");
+    dispatch({ type: "draw", tool: kind });
     setError("");
     focusPanel("#qa-rail-comment");
   };
@@ -396,16 +370,18 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
         }
         setStatus("Image attached");
       }
-      setEdit((current) =>
-        current?.id === selected.id
-          ? {
-              ...current,
-              screenshot: image,
-              imageFrame: file ? undefined : imageFrame,
-              imageType: file ? "upload" : "capture",
-            }
-          : current,
-      );
+      dispatch({
+        type: "change",
+        edit: (current) =>
+          current.id === selected.id
+            ? {
+                ...current,
+                screenshot: image,
+                imageFrame: file ? undefined : imageFrame,
+                imageType: file ? "upload" : "capture",
+              }
+            : current,
+      });
     } catch (e) {
       noteError(e);
     } finally {
@@ -469,7 +445,7 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
     }
   };
   const sendAfterSignIn = useEffectEvent(() => {
-    setOpen(true);
+    dispatch({ type: "panel", open: true });
     setTray("drafts");
     void submitFeedback();
   });
@@ -605,7 +581,7 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
                 attachId,
                 watchAttachments,
                 setAttachId,
-                setEdit,
+                setEdit: (item) => dispatch({ type: "change", edit: () => item }),
                 startDrawing,
                 addImage,
                 onImageLoad: scrollToAttachedImage,

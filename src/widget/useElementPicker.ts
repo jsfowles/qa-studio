@@ -1,30 +1,25 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { resolve, visible } from "./capture";
 import type { Point } from "./model";
 
 type PickerOptions = {
   host: HTMLElement;
   enabled: boolean;
+  /** The selector of the target being replaced, when picking again. */
+  reselecting: string | null;
   onSelect: (node: Element, point: Point | undefined, sameTarget: boolean) => void;
 };
 
-export const useElementPicker = ({ host, enabled, onSelect }: PickerOptions) => {
+export const useElementPicker = ({ host, enabled, reselecting, onSelect }: PickerOptions) => {
   const [hover, setHover] = useState<Element | null>(null);
-  const previousSelector = useRef<string | null>(null);
 
-  const cancel = () => {
-    const wasReselecting = previousSelector.current !== null;
-    previousSelector.current = null;
-    setHover(null);
-    return wasReselecting;
-  };
-
-  const reselect = (selector: string) => {
-    const node = resolve(selector);
+  // Picking a replacement starts on the target being replaced.
+  useEffect(() => {
+    if (!enabled) return;
+    const node = reselecting === null ? null : resolve(reselecting);
     node?.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
-    previousSelector.current = selector;
     setHover(node);
-  };
+  }, [enabled, reselecting]);
 
   const select = useEffectEvent((node: EventTarget | null, point?: Point) => {
     if (
@@ -35,9 +30,8 @@ export const useElementPicker = ({ host, enabled, onSelect }: PickerOptions) => 
       !visible(node)
     ) return;
 
-    const selector = previousSelector.current;
-    const sameTarget = selector !== null && resolve(selector) === node;
-    cancel();
+    const sameTarget = reselecting !== null && resolve(reselecting) === node;
+    setHover(null);
     onSelect(node, point, sameTarget);
   });
 
@@ -83,8 +77,9 @@ export const useElementPicker = ({ host, enabled, onSelect }: PickerOptions) => 
       document.removeEventListener("pointermove", onMove, true);
       document.removeEventListener("click", onClick, true);
       document.removeEventListener("keydown", onKey, true);
+      setHover(null);
     };
   }, [enabled, host]);
 
-  return { hover, cancel, reselect };
+  return { hover };
 };

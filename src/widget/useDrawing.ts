@@ -65,6 +65,7 @@ const constrain = (mark: Mark, shift: boolean): Mark => {
 type DrawingOptions = {
   host: HTMLElement;
   enabled: boolean;
+  tool: DrawingTool;
   edit: Pick<Annotation, "capture" | "priority"> | null;
   onFinish: (mark: Mark | null) => void;
 };
@@ -74,8 +75,7 @@ const documentPoint = (event: ReactPointerEvent<SVGSVGElement>) => ({
   y: event.clientY + scrollY,
 });
 
-export const useDrawing = ({ host, enabled, edit, onFinish }: DrawingOptions) => {
-  const [tool, setTool] = useState<DrawingTool>("arrow");
+export const useDrawing = ({ host, enabled, tool, edit, onFinish }: DrawingOptions) => {
   const [stroke, setStroke] = useState<Mark | null>(null);
   const rawStroke = useRef<Mark | null>(null);
 
@@ -84,10 +84,10 @@ export const useDrawing = ({ host, enabled, edit, onFinish }: DrawingOptions) =>
     setStroke(null);
   };
 
-  const start = (kind: DrawingTool) => {
-    setTool(kind);
+  // A stroke in progress does not survive leaving the drawing or changing tool.
+  useEffect(() => {
     cancel();
-  };
+  }, [enabled, tool]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -145,8 +145,6 @@ export const useDrawing = ({ host, enabled, edit, onFinish }: DrawingOptions) =>
   };
 
   return {
-    start,
-    cancel,
     overlay: { tool, stroke, pointerDown, pointerMove: moveStroke, pointerUp, onCancelStroke: cancel },
   };
 };
