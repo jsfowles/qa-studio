@@ -11,3 +11,4 @@ next-env.d.ts
 /public/qa-studio.js
 *.tsbuildinfo
 .neon
+.vercel
