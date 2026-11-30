@@ -90,7 +90,8 @@ const Dashboard = async ({ params, searchParams }: Props) => {
   const active = group.find((r) => String(r.number) === selected) ?? group[0];
   const prs = pullRequests(group);
   const branch = group.find((r) => r.branch)?.branch;
-  const ticket = sessionKind(active.session) === "ticket" ? ticketUrl(active.project, active.session) : undefined;
+  const ticket =
+    active && sessionKind(active.session) === "ticket" ? ticketUrl(active.project, active.session) : undefined;
   if (active)
     after(() =>
       Promise.all([
