@@ -45,9 +45,14 @@
   flex: none;
   width: 36px;
   height: 36px;
-  border-radius: 999px;
-  background: var(--qa-ink);
-  color: var(--qa-surface);
+
+  &::before {
+    content: "";
+    width: 24px;
+    height: 24px;
+    background: var(--qa-select);
+    mask: url("/icon.svg") center / contain no-repeat;
+  }
 }
 .avatar {
   margin-left: auto;
@@ -536,9 +541,6 @@
     outline: 2px solid var(--qa-select);
     outline-offset: 2px;
   }
-}
-.brand:hover {
-  color: var(--qa-surface) !important;
 }
 .crumbs {
   min-width: 0;

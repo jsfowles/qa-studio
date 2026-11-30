@@ -2,7 +2,7 @@ import { after } from "next/server";
 import Link from "next/link";
 import type { Viewport } from "next";
 import { notFound, redirect } from "next/navigation";
-import { MessageSquare, ChevronRight, ArrowUpRight } from "lucide-react";
+import { ChevronRight, ArrowUpRight } from "lucide-react";
 import { sessionUser } from "../../auth";
 import {
   listProjects,
@@ -118,9 +118,7 @@ const Dashboard = async ({ params, searchParams }: Props) => {
     <div className={s.dashboard}>
       <div className={s.bar}>
         <header>
-          <Link href="/dashboard" className={s.brand} aria-label="QA Studio, all projects">
-            <MessageSquare />
-          </Link>
+          <Link href="/dashboard" className={s.brand} aria-label="QA Studio, all projects" />
           <nav className={s.crumbs} aria-label="Breadcrumb">
             {project ? (
               <>
