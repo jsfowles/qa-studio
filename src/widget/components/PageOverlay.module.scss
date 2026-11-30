@@ -11,37 +11,25 @@
   touch-action: none;
   cursor: crosshair;
 }
-/* Sits on the element's box; the ring and halo are drawn just outside it so text stays clear. */
 .targetOutline {
   position: fixed;
-  top: 0;
-  left: 0;
   pointer-events: none;
-  border-radius: var(--qa-space-sm);
-  background: color-mix(in srgb, var(--qa-select) 5%, transparent);
-  box-shadow:
-    0 0 0 var(--qa-ring) var(--qa-surface),
-    0 0 0 calc(var(--qa-ring) * 2) var(--qa-select),
-    0 0 0 calc(var(--qa-ring) * 5) color-mix(in srgb, var(--qa-select) 12%, transparent);
-  opacity: 0;
-  transition: opacity var(--qa-motion-fast) var(--qa-ease);
-
-  &[data-shown] {
-    opacity: 1;
-
-    @starting-style {
-      opacity: 0;
-    }
-  }
-
-  /* Only a move to a new element glides; scrolling keeps the outline on its element. */
-  @media (prefers-reduced-motion: no-preference) {
-    &[data-gliding] {
-      --glide: calc(var(--qa-motion-fast) * 1.5);
-      transition-property: opacity, translate, width, height;
-      transition-duration: var(--qa-motion-fast), var(--glide), var(--glide), var(--glide);
-    }
-  }
+  outline: var(--qa-border) solid var(--qa-select);
+  outline-offset: -1px;
+}
+.targetLabel {
+  position: fixed;
+  pointer-events: none;
+  max-width: min(160px, calc(100vw - 8px));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px 8px;
+  border-radius: var(--qa-radius-pill);
+  background: var(--qa-select);
+  color: var(--qa-surface);
+  font-size: var(--qa-text-sm);
+  line-height: var(--qa-leading-sm);
 }
 .pin {
   position: fixed;
@@ -81,30 +69,6 @@
 }
 .pin:hover:not(:disabled) {
   background: var(--priority);
-}
-.targetTag {
-  position: absolute;
-  max-width: min(200px, calc(100vw - 8px));
-  box-shadow: var(--qa-shadow-pin);
-  display: flex;
-  align-items: center;
-  gap: var(--qa-space-xs);
-  margin: 0;
-  padding: var(--qa-space-xs) var(--qa-space-sm);
-  border-radius: var(--qa-radius-pill);
-  background: var(--qa-select);
-  color: var(--qa-surface);
-  font-size: var(--qa-text-sm);
-  line-height: var(--qa-leading-sm);
-  font-weight: 600;
-  white-space: nowrap;
-  pointer-events: none;
-}
-.targetTag span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font: 400 var(--qa-text-sm) / var(--qa-leading-sm) var(--qa-font-mono);
 }
 .srOnly {
   position: fixed;

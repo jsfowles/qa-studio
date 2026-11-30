@@ -5,12 +5,10 @@
   width: fit-content;
   max-width: calc(100vw - var(--rail-edge) * 2);
   pointer-events: auto;
-  background: var(--qa-glass-thin);
+  background: var(--qa-surface);
   border: var(--qa-border) solid var(--qa-edge);
   border-radius: var(--qa-radius-pill);
   box-shadow: var(--qa-shadow-capsule);
-  -webkit-backdrop-filter: var(--qa-blur);
-  backdrop-filter: var(--qa-blur);
   transition: background-color var(--qa-motion-fast) var(--qa-ease);
   display: flex;
   align-items: center;
@@ -33,9 +31,9 @@
 .qaRail button {
   white-space: nowrap;
 }
-// Align the rendered glyphs with the centered icons.
-.railLabel {
-  translate: 0 -1px;
+.qaRail button > kbd {
+  inline-size: 3ch;
+  padding-inline: 0;
 }
 @media (pointer: coarse) {
   .qaRail button > kbd {

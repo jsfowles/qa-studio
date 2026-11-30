@@ -44,9 +44,19 @@ export const useElementPicker = ({ host, enabled, onSelect }: PickerOptions) => 
   useEffect(() => {
     if (!enabled) return;
 
+    // Decorative text can inherit pointer-events: none from its layout container.
+    const textHits = document.createElement("style");
+    textHits.textContent = `
+      :where(span, small, strong, em, b, i, time, label, p, h1, h2, h3, h4, h5, h6):not(:empty):not(:has(*)):not([aria-hidden="true"], [aria-hidden="true"] *) {
+        pointer-events: auto !important;
+      }
+    `;
+    document.head.append(textHits);
+
     const onMove = (event: PointerEvent) => {
       const node = event.target;
-      setHover(node instanceof Element && !event.composedPath().includes(host) ? node : null);
+      setHover(node instanceof Element && node !== document.body && node !== document.documentElement &&
+        !event.composedPath().includes(host) ? node : null);
     };
     const onClick = (event: MouseEvent) => {
       if (event.composedPath().includes(host)) return;
@@ -69,6 +79,7 @@ export const useElementPicker = ({ host, enabled, onSelect }: PickerOptions) => 
     document.addEventListener("click", onClick, true);
     document.addEventListener("keydown", onKey, true);
     return () => {
+      textHits.remove();
       document.removeEventListener("pointermove", onMove, true);
       document.removeEventListener("click", onClick, true);
       document.removeEventListener("keydown", onKey, true);

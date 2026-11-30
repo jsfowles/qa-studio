@@ -66,13 +66,13 @@ export const ProjectWidget = ({ cfg, project, studio, page }: { page: string; cf
   };
   return <>
     {!grant && <><button type="button" className={`${styles.primary} ${styles.launcher}`} disabled={busy} onClick={login} data-motion="surface" data-motion-key="dock">
-      {busy ? "Opening QA…" : "Sign in to QA"}</button>
+      {busy ? "Opening QA…" : "Preview · Sign in to QA"}</button>
       {error && <div className={styles.railStatus} data-motion="surface"><p role="alert" className={styles.panelStatus}>{error}</p></div>}</>}
     {opened && <Activity mode={grant ? "visible" : "hidden"}>
       <Widget key={page} cfg={{ ...cfg, projectId: project, loadEditor, trackEditor: value => {
         editor.current = value;
         try { sessionStorage.removeItem(resumeKey); } catch { /* Storage is optional. */ }
-      }, submit: { send, scope: "page" } }} />
+      }, submit: { send } }} />
     </Activity>}
   </>;
 };

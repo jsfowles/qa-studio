@@ -1,0 +1,52 @@
+.open {
+  /* Mark colors, stepped apart for color-vision deficiency. Text labels carry the same counts. */
+  --mark-high: #b4303c;
+  --mark-medium: #c99a2e;
+  --mark-low: #1f8a5a;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: none;
+  width: 236px;
+  color: var(--qa-muted);
+  font-size: 11px;
+  line-height: 16px;
+  @media (prefers-color-scheme: dark) {
+    --mark-high: #e0687a;
+    --mark-medium: #a87820;
+    --mark-low: #3fa878;
+  }
+}
+.label {
+  font-weight: 600;
+}
+.dots {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-end;
+  gap: 6px;
+  min-height: 34px;
+  i {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 999px;
+    background: var(--mark);
+  }
+  span {
+    display: inline-flex;
+    align-items: center;
+    height: 14px;
+    padding: 0 4px;
+    font-weight: 600;
+  }
+}
+.dots [data-priority="high"] {
+  --mark: var(--mark-high);
+}
+.dots [data-priority="medium"] {
+  --mark: var(--mark-medium);
+}
+.dots [data-priority="low"] {
+  --mark: var(--mark-low);
+}

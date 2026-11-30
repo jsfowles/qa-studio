@@ -589,7 +589,7 @@ try {
         join(out, `export-${engine}.json`),
         JSON.stringify(file, null, 2)
       );
-      // With motion allowed, a layout change animates the toolbar's size and ends at the resting layout.
+      // Comment and Cancel share a footprint even with motion enabled.
       const moving = await browser.newPage({ viewport: { width: 1284, height: 1000 } });
       moving.on("pageerror", (e) => errors.push(e.message));
       await moving.goto(url);
@@ -605,16 +605,11 @@ try {
       await expect(movingRail).toBeVisible();
       const idleRail = await atRest();
       await moving.getByRole("button", { name: "Comment", exact: true }).click();
-      // Layout changes are measured once per frame, so the size animation starts on the next one.
-      const sizeDuration = await moving.waitForFunction(() =>
-        document.getElementById("qa-studio-root").shadowRoot.getAnimations()
-          .find((animation) => animation.effect?.getKeyframes?.()[0]?.width)
-          ?.effect.getComputedTiming().duration);
-      // The built bundle writes timing tokens in seconds; a misread unit would make this a fraction of a millisecond.
-      expect(await sizeDuration.jsonValue()).toBeGreaterThan(100);
       const pickingRail = await atRest();
-      expect(pickingRail.width).toBeGreaterThan(idleRail.width);
-      expect(pickingRail.x + pickingRail.width).toBeCloseTo(idleRail.x + idleRail.width, 0);
+      expect(pickingRail).toEqual(idleRail);
+      const title = moving.locator("#first h1");
+      await title.hover();
+      await expect.poll(() => moving.locator("[data-qa-outline]").boundingBox()).toEqual(await title.boundingBox());
       await moving.keyboard.press("Escape");
       expect((await atRest()).width).toBeCloseTo(idleRail.width, 0);
       await moving.close();

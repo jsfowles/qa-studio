@@ -15,15 +15,12 @@ export type AuthScope = keyof typeof sessions;
 
 export const getAuthConfig = (scope: AuthScope = "dashboard") => {
   const clientId = process.env.QA_GOOGLE_CLIENT_ID?.trim();
+  const secret = new TextEncoder().encode(process.env.QA_SESSION_SECRET ?? "");
   const domain = scope === "submission"
     ? "mangomint.com"
     : process.env.QA_GOOGLE_DOMAIN?.trim().toLowerCase();
-  const email = scope === "dashboard" ? process.env.QA_GOOGLE_ALLOWED_EMAIL?.trim().toLowerCase() : undefined;
-  const secret = new TextEncoder().encode(process.env.QA_SESSION_SECRET ?? "");
-
   if (!clientId || !domain || secret.length < 32) return null;
-  if (scope === "dashboard" && !email?.endsWith(`@${domain}`)) return null;
-  return { clientId, domain, email, secret, session: sessions[scope] };
+  return { clientId, domain, secret, session: sessions[scope] };
 };
 
 type AuthConfig = NonNullable<ReturnType<typeof getAuthConfig>>;
@@ -40,20 +37,19 @@ export const verifyGoogle = async (credential: string, config: AuthConfig) => {
     payload.hd !== config.domain ||
     typeof payload.email !== "string" ||
     !payload.email.toLowerCase().endsWith(`@${config.domain}`) ||
-    (config.email && payload.email.toLowerCase() !== config.email) ||
     !payload.sub
   ) {
     throw new Error("The Google account is not allowed.");
   }
-  return payload.sub;
+  return { subject: payload.sub, email: payload.email.toLowerCase(), name: typeof payload.name === "string" ? payload.name : null };
 };
 
-export const startSession = async (subject: string, config: AuthConfig) => {
-  const token = await new SignJWT({ email: config.email })
+export const startSession = async (user: { subject: string; email:string; name:string|null }, config: AuthConfig) => {
+  const token = await new SignJWT({ email: user.email, name: user.name })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuer(issuer)
     .setAudience(config.session.name)
-    .setSubject(subject)
+    .setSubject(user.subject)
     .setIssuedAt()
     .setExpirationTime(`${sessionAge}s`)
     .sign(config.secret);
@@ -67,7 +63,7 @@ export const startSession = async (subject: string, config: AuthConfig) => {
   });
 };
 
-export const sessionExpiry = async (scope: AuthScope = "dashboard") => {
+export const sessionUser = async (scope: AuthScope = "dashboard") => {
   const config = getAuthConfig(scope);
   if (!config) return null;
   const token = (await cookies()).get(config.session.name)?.value;
@@ -80,10 +76,10 @@ export const sessionExpiry = async (scope: AuthScope = "dashboard") => {
       algorithms: ["HS256"],
       requiredClaims: ["sub", "exp"],
     });
-    return !config.email || payload.email === config.email ? payload.exp : null;
+    return { expires: payload.exp!, email: typeof payload.email === "string" ? payload.email : null, name: typeof payload.name === "string" ? payload.name : null };
   } catch {
     return null;
   }
 };
 
-export const hasSession = async (scope: AuthScope = "dashboard") => Boolean(await sessionExpiry(scope));
+export const hasSession = async (scope: AuthScope = "dashboard") => Boolean(await sessionUser(scope));

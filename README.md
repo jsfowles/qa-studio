@@ -20,7 +20,9 @@ For local development, run `npm ci` and `npm run dev:dashboard`, then open
 `http://localhost:3000/dashboard`. Copy `.env.example` to `.env.local` and configure:
 
 - `QA_GOOGLE_CLIENT_ID` and `QA_GOOGLE_DOMAIN` for the existing Google Workspace sign-in.
-- `QA_GOOGLE_ALLOWED_EMAIL` for the single account allowed into the dashboard.
+- `DATABASE_URL` for the Neon branch serving this environment.
+- `QA_STUDIO_DEMO=1` enables the submission endpoints for the prototype and registered previews.
+- Optional `QA_GITHUB_TOKEN` gives the server read access to PR titles and merge dates.
 - `QA_SESSION_SECRET` for the signed session cookie. Use a random secret, for example from `openssl rand -hex 32`.
 
 Authorize the dashboard's origins in the Google OAuth client's JavaScript origins.

@@ -38,40 +38,17 @@ export const widgetSession = (studio: string, project: string) => {
     return { token, expires: (await response.json()).expires };
   };
   const open = async (signal: AbortSignal, beforeRedirect: () => void): Promise<Grant | null> => {
-    const mobile = matchMedia("(max-width: 640px) and (pointer: coarse)").matches;
-    const popup = mobile ? null : window.open("about:blank", "_blank");
-    try {
-      const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
-      const challenge = base64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
-      const login = new URL("/widget/sign-in", studio);
-      login.search = new URLSearchParams({ project, target: location.origin + location.pathname, challenge,
-        flow: popup ? "popup" : "redirect" }).toString();
-      if (signal.aborted) { popup?.close(); return null; }
-      if (!popup) {
-        beforeRedirect();
-        sessionStorage.setItem(pendingKey, JSON.stringify({ verifier, url: location.href, scroll: scrollY }));
-        location.assign(login.href);
-        return null;
-      }
-      const code = await new Promise<string | null>((resolve) => {
-        const finish = (code: string | null) => {
-          window.removeEventListener("message", receive);
-          signal.removeEventListener("abort", cancel);
-          clearInterval(timer);
-          popup.close();
-          resolve(code);
-        };
-        const receive = (e: MessageEvent) => {
-          if (e.origin === studio && e.source === popup && e.data?.type === "qa-studio:access" && typeof e.data.code === "string") finish(e.data.code);
-        };
-        const cancel = () => finish(null);
-        const timer = window.setInterval(() => { if (popup.closed) cancel(); }, 450);
-        window.addEventListener("message", receive);
-        signal.addEventListener("abort", cancel, { once: true });
-        popup.location.replace(login.href);
-      });
-      return code ? exchange(code, verifier) : null;
-    } catch (error) { popup?.close(); throw error; }
+    const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
+    const challenge = base64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
+    if (signal.aborted) return null;
+    const target = new URL(location.href);
+    target.hash = "";
+    const login = new URL("/widget/sign-in", studio);
+    login.search = new URLSearchParams({ project, target: target.href, challenge, flow: "redirect" }).toString();
+    beforeRedirect();
+    sessionStorage.setItem(pendingKey, JSON.stringify({ verifier, url: location.href, scroll: scrollY }));
+    location.assign(login.href);
+    return null;
   };
   return { restore, open };
 };

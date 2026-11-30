@@ -13,7 +13,7 @@ import {
   type Point,
   type Project,
 } from "./model";
-import { grow130Origin } from "./preview-review";
+import { reviewPreview } from "./preview-review";
 import { short } from "./capture";
 
 export const pageUrl = () => {
@@ -27,8 +27,6 @@ const filePrefix = (project: string) =>
   `qa-studio:file:v1:${encodeURIComponent(location.origin)}:${encodeURIComponent(project)}::unknown:`;
 
 const sameSnapshot = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-
-type ExportScope = "page" | "site";
 
 const readSaved = (raw: string | null): Annotation[] => {
   if (!raw) return [];
@@ -65,7 +63,7 @@ class DraftPersistence {
   private prefix: string;
   constructor(projectId?: string) {
     // Preserve the original preview’s saved drafts when moving to a project tag.
-    const legacy = projectId === "mangomint/mt-www" && location.origin === grow130Origin;
+    const legacy = projectId === "mangomint/mt-www" && location.origin === reviewPreview.origin;
     this.prefix = filePrefix(legacy ? "page-feedback" : projectId || "page-feedback");
   }
   private key = "";
@@ -114,7 +112,7 @@ class DraftPersistence {
     }
   }
 
-  collect(current: Annotation[], onUnavailable: () => void, scope: ExportScope = "site") {
+  collect(current: Annotation[], onUnavailable: () => void) {
     const annotations = new Map<string, Annotation>();
     const add = (item: Annotation) => {
       if (new URL(item.capture.url).origin !== location.origin) {
@@ -133,7 +131,7 @@ class DraftPersistence {
 
     let keys: string[] = [];
     try {
-      if (scope === "site") keys = Object.keys(localStorage);
+      keys = Object.keys(localStorage);
     } catch {
       this.readable = false;
       onUnavailable();
@@ -176,8 +174,8 @@ class DraftPersistence {
     return [...merged.values()];
   }
 
-  exportJson(project: Project, current: Annotation[], onUnavailable: () => void, scope: ExportScope) {
-    const annotations = this.collect(current, onUnavailable, scope);
+  exportJson(project: Project, current: Annotation[], onUnavailable: () => void) {
+    const annotations = this.collect(current, onUnavailable);
     if (!annotations.length) throw new Error("Save a comment before exporting.");
     const draft: FeedbackFile = {
       format: "qa-studio",
@@ -205,7 +203,27 @@ class DraftPersistence {
         "This export exceeds 25 MB. Remove some attached images or comments, then copy again. Your drafts are kept.",
       );
     }
-    return text;
+    return { text, annotations };
+  }
+
+  finishRound(current: Annotation[], submitted: Annotation[]) {
+    const sent = new Map(submitted.map(item => [item.id, item]));
+    const remaining = (items: Annotation[]) => items.filter(item => !sameSnapshot(sent.get(item.id), item));
+    if (!this.readable) return remaining(current);
+
+    const keys = Object.keys(localStorage).filter(key => key.startsWith(this.prefix));
+    for (const key of keys) {
+      const saved = readSaved(localStorage.getItem(key));
+      const next = remaining(saved);
+      if (next.length !== saved.length) {
+        localStorage.setItem(key, JSON.stringify({ version: 2, drafts: next }));
+      }
+    }
+    const disk = readSaved(localStorage.getItem(this.key));
+    this.base = remaining(this.base);
+    const merged = this.mergeDrafts(remaining(current), disk);
+    this.base = structuredClone(disk);
+    return merged;
   }
 }
 
@@ -221,8 +239,14 @@ export const useDrafts = ({ projectId, syncEnabled, onError, onStatus, onSyncErr
   const [disk] = useState(() => new DraftPersistence(projectId));
   const [drafts, setDrafts] = useState<Annotation[]>([]);
   const latest = useRef(drafts);
-  const [otherCount, setOtherCount] = useState(0);
+  const [roundDrafts, setRoundDrafts] = useState<Annotation[]>([]);
   const [removed, setRemoved] = useState<Annotation | null>(null);
+
+  useEffect(() => {
+    if (!removed) return;
+    const timer = window.setTimeout(() => setRemoved(null), 8000);
+    return () => window.clearTimeout(timer);
+  }, [removed]);
 
   const publish = (saved: Annotation[]) => {
     latest.current = saved;
@@ -235,7 +259,9 @@ export const useDrafts = ({ projectId, syncEnabled, onError, onStatus, onSyncErr
 
   const refresh = (saved: Annotation[]) => {
     publish(saved);
-    setOtherCount(disk.collect(saved, storageUnavailable).length - saved.length);
+    const round = disk.collect(saved, storageUnavailable);
+    setRoundDrafts(round);
+    return round;
   };
 
   const load = () => {
@@ -265,15 +291,21 @@ export const useDrafts = ({ projectId, syncEnabled, onError, onStatus, onSyncErr
   const write = (drafts: Annotation[], keepOnFailure?: Annotation) => {
     try {
       disk.save(drafts, publish);
-      return true;
     } catch (error) {
       const current = latest.current;
       // Retain unsaved additions and edits for export, but roll back a failed deletion.
       if (keepOnFailure && !current.some((item) => item.id === keepOnFailure.id)) {
         publish([...current, keepOnFailure]);
       }
+      try { refresh(latest.current); } catch { /* Keep the last readable round. */ }
       onError(error);
-      return false;
+      return null;
+    }
+    try {
+      return refresh(latest.current);
+    } catch (error) {
+      onError(error);
+      return latest.current;
     }
   };
 
@@ -293,17 +325,19 @@ export const useDrafts = ({ projectId, syncEnabled, onError, onStatus, onSyncErr
       return false;
     }
     const current = latest.current;
-    return write(current.some((item) => item.id === edit.id)
+    return Boolean(write(current.some((item) => item.id === edit.id)
       ? current.map((item) => item.id === edit.id ? parsed.data : item)
-      : [...current, parsed.data]);
+      : [...current, parsed.data]));
   };
 
   const remove = (id: string) => {
     const current = latest.current;
     const item = current.find((draft) => draft.id === id);
-    if (!item || !write(current.filter((draft) => draft.id !== id), item)) return null;
+    if (!item) return null;
+    const round = write(current.filter((draft) => draft.id !== id), item);
+    if (!round) return null;
     setRemoved(item);
-    return { hasDrafts: latest.current.length + otherCount > 0 };
+    return { hasDrafts: round.length > 0 };
   };
 
   const undo = () => {
@@ -315,11 +349,18 @@ export const useDrafts = ({ projectId, syncEnabled, onError, onStatus, onSyncErr
     return removed;
   };
 
-  const prepareExport = (project: Project, scope: ExportScope = "site") =>
-    disk.exportJson(project, latest.current, storageUnavailable, scope);
+  const prepareSubmission = (project: Project) =>
+    disk.exportJson(project, latest.current, storageUnavailable);
+
+  const prepareExport = (project: Project) => prepareSubmission(project).text;
+
+  const finishRound = (submitted: Annotation[]) => {
+    setRemoved(null);
+    refresh(disk.finishRound(latest.current, submitted));
+  };
 
   const isPersisted = () => disk.isPersisted(latest.current);
-  return { drafts, otherCount, removed, load, save, remove, undo, prepareExport, isPersisted };
+  return { drafts, roundDrafts, removed, load, save, remove, undo, prepareExport, prepareSubmission, finishRound, isPersisted };
 };
 
 const px = (value: number) => `${Math.round(value * 100) / 100}px`;

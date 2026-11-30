@@ -1,13 +1,13 @@
-import { registered, verifyAccess, widgetHeaders } from "../../../server/widget-access";
+import { validWidgetSource, verifyAccess, widgetHeaders } from "../../../server/widget-access";
 import { deployedDemoEnabled, parseDemoFeedback, parseProjectFeedback } from "../../../server/demo-feedback";
 import { saveDemoFeedback } from "../../../server/demo-storage";
 import { maxSubmissionBytes } from "../../../widget/preview-review";
-import { hasSession } from "../../auth";
+import { sessionUser } from "../../auth";
 
 export const OPTIONS = (request: Request) => {
   const project = new URL(request.url).searchParams.get("project") || "";
   const origin = request.headers.get("origin") || "";
-  return registered(project, origin) ? new Response(null, { status: 204, headers: widgetHeaders(origin) }) : new Response(null, { status: 403 });
+  return validWidgetSource(project, origin) ? new Response(null, { status: 204, headers: widgetHeaders(origin) }) : new Response(null, { status: 403 });
 };
 
 export const POST = async (request: Request) => {
@@ -16,16 +16,19 @@ export const POST = async (request: Request) => {
   const origin = url.origin;
   const source = request.headers.get("origin") || "";
   const project = url.searchParams.get("project");
-  const headers = project && registered(project, source) ? widgetHeaders(source) : undefined;
+  const headers = project && validWidgetSource(project, source) ? widgetHeaders(source) : undefined;
   const reply = (status: number, body: object) => Response.json(body, {
     status, headers: { "Cache-Control": "no-store", ...headers },
   });
+  let reviewer;
   if (project !== null) {
-    if (!headers) return reply(403, { error: "Unregistered preview." });
-    if (!(await verifyAccess(request, project, source))) return reply(401, { error: "Sign in to continue." });
+    if (!headers) return reply(403, { error: "Invalid widget project or origin." });
+    reviewer = await verifyAccess(request, project, source);
+    if (!reviewer) return reply(401, { error: "Sign in to continue." });
   } else {
     if (source !== origin) return reply(403, { error: "Submit from the review sandbox." });
-    if (!(await hasSession("submission"))) return reply(401, { error: "Sign in with Google to submit QA." });
+    reviewer = await sessionUser("submission");
+    if (!reviewer) return reply(401, { error: "Sign in with Google to submit QA." });
   }
   if (request.headers.get("content-type")?.split(";")[0] !== "application/json") {
     return reply(415, { error: "Send a QA Studio JSON export." });
@@ -51,8 +54,7 @@ export const POST = async (request: Request) => {
   if (!databaseUrl) return reply(503, { error: "Demo storage is unavailable." });
 
   try {
-    const status = await saveDemoFeedback(databaseUrl, submission);
-    if (status === "full") return reply(429, { error: "The demo has reached its submission limit." });
+    const status = await saveDemoFeedback(submission, reviewer);
     return reply(status === "created" ? 201 : 200, {
       id: submission.id,
       comments: submission.feedback.batch.annotations.length,

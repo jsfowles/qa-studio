@@ -10,3 +10,4 @@ next-env.d.ts
 .env.*.local
 /public/qa-studio.js
 *.tsbuildinfo
+.neon

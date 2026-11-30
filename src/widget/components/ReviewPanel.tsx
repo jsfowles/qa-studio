@@ -1,7 +1,7 @@
 import styles from "./ReviewPanel.module.scss";
 import sharedStyles from "./Widget.module.scss";
 import type { ReactNode } from "react";
-import { Copy, MousePointer2, Pencil, Trash2 } from "lucide-react";
+import { CircleCheck, Copy, MousePointer2, Pencil, Trash2 } from "lucide-react";
 import { captureLabel } from "../capture";
 import { CommentEditor, type CommentEditorProps } from "./CommentEditor";
 import { priorityNames, targetLabel, type Annotation } from "../model";
@@ -11,7 +11,7 @@ type ReviewPanelProps = {
   trayOpen: boolean;
   loaded: boolean;
   drafts: Annotation[];
-  otherCount: number;
+  pageDraftIds: ReadonlySet<string>;
   viewedJson: string | null;
   onBackToDrafts: () => void;
   canCopy: boolean;
@@ -19,6 +19,7 @@ type ReviewPanelProps = {
   onSubmit?: () => void;
   canSubmit: boolean;
   submitting: boolean;
+  submittedCount: number;
   undoNotice: ReactNode;
   editor: CommentEditorProps | null;
   savedComment: boolean;
@@ -38,7 +39,7 @@ export const ReviewPanel = ({
   trayOpen,
   loaded,
   drafts,
-  otherCount,
+  pageDraftIds,
   viewedJson,
   onBackToDrafts,
   canCopy,
@@ -46,6 +47,7 @@ export const ReviewPanel = ({
   onSubmit,
   canSubmit,
   submitting,
+  submittedCount,
   undoNotice,
   editor,
   savedComment,
@@ -60,6 +62,21 @@ export const ReviewPanel = ({
   leaveEditor,
 }: ReviewPanelProps) => {
   const panelNotice = error || status;
+
+  if (dockedList && trayOpen && submittedCount && !viewedJson) {
+    return (
+      <section id="qa-round-receipt" tabIndex={-1} aria-label="Round submitted"
+        className={`${styles.panel} ${styles.draftsTray} ${styles.receipt}`}>
+        <CircleCheck aria-hidden="true" size={24} />
+        <div role="status">
+          <h2>Round submitted</h2>
+          <p>{submittedCount} {submittedCount === 1 ? "comment" : "comments"} sent to QA Studio.</p>
+          <p>Your next comment starts a new round.</p>
+        </div>
+        {error && <p role="alert">{error}</p>}
+      </section>
+    );
+  }
 
   if (viewedJson) {
     return (
@@ -125,19 +142,16 @@ export const ReviewPanel = ({
       ) : (
         <header className={styles.panelHead} data-motion="item">
           <h2>Drafts {loaded && <span>{drafts.length}</span>}</h2>
-          <div className={styles.trayTools}>
-            {otherCount > 0 && <span className={styles.trayNote}>{otherCount} on other pages</span>}
-            <button
-              type="button"
-              className={sharedStyles.iconButton}
-              disabled={!canCopy}
-              aria-label="Copy JSON"
-              title="Copy JSON"
-              onClick={onCopy}
-            >
-              <Copy size={16} aria-hidden="true" />
-            </button>
-          </div>
+          <button
+            type="button"
+            className={sharedStyles.iconButton}
+            disabled={!canCopy}
+            aria-label="Copy JSON"
+            title="Copy JSON"
+            onClick={onCopy}
+          >
+            <Copy size={16} aria-hidden="true" />
+          </button>
         </header>
       )}
       <div className={styles.panelBody}>
@@ -151,40 +165,44 @@ export const ReviewPanel = ({
           <>
             {undoNotice}
             <ol className={styles.draftList}>
-              {drafts.map((item, i) => (
-                <li key={item.id} data-draft-id={item.id} data-motion="item">
-                  <span
-                    className={`${styles.number} ${sharedStyles[`priority_${item.priority}`]}`}
-                    role="img"
-                    title={`${priorityNames[item.priority]} priority`}
-                    aria-label={`Comment ${i + 1}, ${priorityNames[item.priority]} priority`}
-                  >
-                    {i + 1}
-                  </span>
-                  <div className={styles.draftText}>
-                    <p>{item.comment}</p>
-                    <p className={styles.draftWhere}>{captureLabel(item)} · {targetLabel(item)}</p>
-                  </div>
-                  <span className={styles.draftActions}>
-                    <button
-                      type="button"
-                      aria-label={`Edit comment ${i + 1}`}
-                      title={`Edit comment ${i + 1}`}
-                      onClick={() => openDraft(item)}
+              {drafts.map((item, i) => {
+                const onPage = pageDraftIds.has(item.id);
+                return (
+                  <li key={item.id} data-draft-id={item.id} data-motion="item">
+                    <span
+                      className={`${styles.number} ${sharedStyles[`priority_${item.priority}`]}`}
+                      role="img"
+                      title={`${priorityNames[item.priority]} priority`}
+                      aria-label={`Comment ${i + 1}, ${priorityNames[item.priority]} priority`}
                     >
-                      <Pencil size={16} aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`Delete comment ${i + 1}`}
-                      title={`Delete comment ${i + 1}`}
-                      onClick={() => deleteDraft(item)}
-                    >
-                      <Trash2 size={16} aria-hidden="true" />
-                    </button>
-                  </span>
-                </li>
-              ))}
+                      {i + 1}
+                    </span>
+                    <div className={styles.draftText}>
+                      <p>{item.comment}</p>
+                      <div className={styles.draftPath}>{item.capture.path}</div>
+                      <p className={styles.draftWhere}>{captureLabel(item)} · {targetLabel(item)}</p>
+                    </div>
+                    {onPage && <span className={styles.draftActions}>
+                      <button
+                        type="button"
+                        aria-label={`Edit comment ${i + 1}`}
+                        title={`Edit comment ${i + 1}`}
+                        onClick={() => openDraft(item)}
+                      >
+                        <Pencil size={16} aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Delete comment ${i + 1}`}
+                        title={`Delete comment ${i + 1}`}
+                        onClick={() => deleteDraft(item)}
+                      >
+                        <Trash2 size={16} aria-hidden="true" />
+                      </button>
+                    </span>}
+                  </li>
+                );
+              })}
             </ol>
           </>
         )}

@@ -6,12 +6,10 @@
   display: flex;
   flex-direction: column;
   pointer-events: auto;
-  background: var(--qa-glass);
+  background: var(--qa-surface);
   border: var(--qa-border) solid var(--qa-edge);
   border-radius: var(--qa-radius);
   box-shadow: var(--qa-shadow);
-  -webkit-backdrop-filter: var(--qa-blur);
-  backdrop-filter: var(--qa-blur);
   overflow: hidden;
 }
 .panelHead {
@@ -83,10 +81,14 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.draftText .draftWhere {
+.draftWhere,
+.draftPath {
   color: var(--qa-muted);
   font-size: var(--qa-text-sm);
   line-height: var(--qa-leading-sm);
+}
+.draftPath {
+  overflow-wrap: anywhere;
 }
 .draftActions {
   display: inline-flex;
@@ -210,18 +212,6 @@
 .draftsTray .panelBody {
   padding: var(--qa-space-md);
 }
-.trayTools {
-  display: flex;
-  align-items: center;
-  gap: var(--qa-space-sm);
-  min-width: 0;
-}
-.trayNote {
-  color: var(--qa-muted);
-  font-size: var(--qa-text-sm);
-  line-height: var(--qa-leading-sm);
-  white-space: nowrap;
-}
 .draftsTray .empty {
   padding: var(--qa-space-sm) 0;
   text-align: start;
@@ -233,4 +223,18 @@
   .panelEdit .panelBody {
     padding-inline: var(--qa-space-md);
   }
+}
+
+.receipt {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: start;
+  gap: var(--qa-space-md);
+  padding: var(--qa-space-lg);
+
+  > svg { color: var(--qa-ok); }
+  h2, p { margin: 0; }
+  h2 { font-size: inherit; }
+  p { color: var(--qa-muted); }
+  [role="alert"] { grid-column: 1 / -1; color: var(--qa-danger); }
 }

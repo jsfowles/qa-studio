@@ -11,7 +11,15 @@ type GoogleIdentity = {
         hd: string;
         callback: (response: { credential: string }) => void;
       }) => void;
-      renderButton: (element: HTMLElement, options: { theme: "outline" }) => void;
+      renderButton: (
+        element: HTMLElement,
+        options: {
+          theme: "outline";
+          shape?: "pill";
+          text?: "continue_with";
+          width?: number;
+        }
+      ) => void;
     };
   };
 };
@@ -21,15 +29,25 @@ type Props = {
   domain: string;
   returnTo?: string;
   onSignedIn?: () => void;
+  dashboard?: boolean;
 };
 
-const GoogleSignIn = ({ clientId, domain, returnTo, onSignedIn }: Props) => {
+const GoogleSignIn = ({
+  clientId,
+  domain,
+  returnTo,
+  onSignedIn,
+  dashboard,
+}: Props) => {
   const button = useRef<HTMLDivElement>(null);
   const [error, setError] = useState("");
 
   const signIn = async ({ credential }: { credential: string }) => {
     setError("");
-    const endpoint = returnTo || onSignedIn ? "/api/auth/google?scope=submission" : "/api/auth/google";
+    const endpoint =
+      returnTo || onSignedIn
+        ? "/api/auth/google?scope=submission"
+        : "/api/auth/google";
     const response = await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -40,9 +58,11 @@ const GoogleSignIn = ({ clientId, domain, returnTo, onSignedIn }: Props) => {
       if (onSignedIn) onSignedIn();
       else window.location.replace(returnTo ?? "/dashboard");
     } else {
-      setError(response?.status === 401
-        ? "This Google account does not have access to QA Studio."
-        : "Could not sign in. Try again.");
+      setError(
+        response?.status === 401
+          ? "This Google account does not have access to QA Studio."
+          : "Could not sign in. Try again."
+      );
     }
   };
 
@@ -52,18 +72,34 @@ const GoogleSignIn = ({ clientId, domain, returnTo, onSignedIn }: Props) => {
       setError("Could not load Google sign-in. Refresh to try again.");
       return;
     }
-    google.accounts.id.initialize({ client_id: clientId, hd: domain, callback: signIn });
-    google.accounts.id.renderButton(button.current, { theme: "outline" });
+    google.accounts.id.initialize({
+      client_id: clientId,
+      hd: domain,
+      callback: signIn,
+    });
+    google.accounts.id.renderButton(
+      button.current,
+      dashboard
+        ? {
+            theme: "outline",
+            shape: "pill",
+            text: "continue_with",
+            width: button.current.clientWidth,
+          }
+        : { theme: "outline" }
+    );
   };
 
   return (
     <>
-      <div ref={button} />
+      <div ref={button} data-dashboard-login={dashboard || undefined} />
       {error && <p role="alert">{error}</p>}
       <Script
         src="https://accounts.google.com/gsi/client"
         onReady={renderButton}
-        onError={() => setError("Could not load Google sign-in. Refresh to try again.")}
+        onError={() =>
+          setError("Could not load Google sign-in. Refresh to try again.")
+        }
       />
     </>
   );

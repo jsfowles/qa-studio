@@ -1,7 +1,7 @@
 import styles from "./ReviewToolbar.module.scss";
 import sharedStyles from "./Widget.module.scss";
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { Ellipsis, List, MessageSquareText, MousePointer2 } from "lucide-react";
+import { Ellipsis, List, MessageSquareText, X } from "lucide-react";
 
 // Command-period on Apple devices, Control-period elsewhere.
 const apple = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -149,25 +149,15 @@ export const ReviewToolbar = ({
           className={interacting ? `${sharedStyles.primary} ${styles.railActive}` : sharedStyles.primary}
           tabIndex={activeRail === "qa-rail-comment" ? 0 : -1}
           disabled={!interacting && !canComment}
-          aria-label={interacting ? undefined : "Comment"}
-          title={interacting ? undefined : "Comment"}
+          aria-label={interacting ? "Cancel" : "Comment"}
+          title={interacting ? "Cancel" : "Comment"}
           aria-keyshortcuts={interacting ? "Escape" : canComment ? commentShortcut : undefined}
           aria-describedby={interacting ? "qa-interaction-hint" : undefined}
           data-motion="item"
           onClick={interacting ? onCancel : onComment}
         >
-          {interacting ? (
-            <>
-              <MousePointer2 size={16} aria-hidden="true" />
-              <span className={styles.railLabel}>Cancel</span>
-              <kbd aria-hidden="true">Esc</kbd>
-            </>
-          ) : (
-            <>
-              <MessageSquareText size={16} aria-hidden="true" />
-              {canComment && <kbd aria-hidden="true">{commentShortcut}</kbd>}
-            </>
-          )}
+          {interacting ? <X size={16} aria-hidden="true" /> : <MessageSquareText size={16} aria-hidden="true" />}
+          {(interacting || canComment) && <kbd aria-hidden="true">{interacting ? "Esc" : commentShortcut}</kbd>}
         </button>
         <button
           id="qa-rail-drafts"

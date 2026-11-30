@@ -42,7 +42,6 @@ export type WidgetConfig = {
   breakpoints: Project["breakpoints"];
   submit?: {
     send: (json: string, canLeavePage: () => boolean) => Promise<boolean>;
-    scope?: "page";
   };
   host: HTMLElement;
   shadow: ShadowRoot;
@@ -95,6 +94,7 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [submittedCount, setSubmittedCount] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const submissionPending = useRef(false);
   const [ready, setReady] = useState(false);
@@ -105,8 +105,9 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
     onStatus: setStatus,
     onSyncError: () => setReady(false),
   });
-  const { drafts: shown, otherCount, removed } = drafts;
+  const { drafts: shown, roundDrafts, removed } = drafts;
   const view = usePageView(shown, edit);
+  const pageDraftIds = new Set(shown.map((item) => item.id));
   const editRef = useRef(edit);
   editRef.current = edit;
   const picker = useElementPicker({
@@ -251,6 +252,7 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
   };
 
   const beginPick = () => {
+    setSubmittedCount(0);
     picker.cancel();
     setTray(null);
     setStatus("");
@@ -455,8 +457,15 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
     setStatus("");
     try {
       const canLeavePage = () => !editRef.current && drafts.isPersisted();
-      if (await cfg.submit.send(drafts.prepareExport(project, cfg.submit.scope), canLeavePage)) {
-        setStatus("QA submitted.");
+      const batch = drafts.prepareSubmission(project);
+      if (await cfg.submit.send(batch.text, canLeavePage)) {
+        setSubmittedCount(batch.annotations.length);
+        try {
+          drafts.finishRound(batch.annotations);
+        } catch {
+          setError("QA was submitted, but local drafts could not be cleared. Check them before submitting again.");
+        }
+        focusPanel("#qa-round-receipt");
       }
     } catch (error) {
       noteError(error);
@@ -489,7 +498,7 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
       focusPanel("#qa-rail-comment");
     } : undefined,
   );
-  const draftCount = shown.length + otherCount;
+  const draftCount = roundDrafts.length;
   const scrollToAttachedImage = (node: Element) => {
     if (!edit || imageFocus.current !== edit.id) return;
     imageFocus.current = "";
@@ -515,7 +524,8 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
         mode={mode}
         view={view}
         breakpoint={bp}
-        drafts={shown}
+        drafts={roundDrafts}
+        pageDraftIds={pageDraftIds}
         pins={pins}
         hover={picker.hover}
         edit={edit}
@@ -538,6 +548,7 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
             pins={pins}
             onComment={beginPick}
             onDrafts={(show) => {
+              setSubmittedCount(0);
               setTray(show ? "drafts" : null);
               if (show) focusPanel("#qa-drafts-panel");
             }}
@@ -560,8 +571,8 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
               dockedList={dockedList}
               trayOpen={trayOpen}
               loaded={Boolean(project)}
-              drafts={shown}
-              otherCount={otherCount}
+              drafts={roundDrafts}
+              pageDraftIds={pageDraftIds}
               viewedJson={dockedList ? viewedJson : null}
               onBackToDrafts={() => {
                 setTray("drafts");
@@ -572,8 +583,9 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
               canCopy={canComment && draftCount > 0}
               onCopy={() => void copyFeedback()}
               onSubmit={cfg.submit && (() => void submitFeedback())}
-              canSubmit={canComment && (cfg.submit?.scope === "page" ? shown.length : draftCount) > 0}
+              canSubmit={canComment && draftCount > 0}
               submitting={submitting}
+              submittedCount={submittedCount}
               undoNotice={undoNotice}
               editor={edit && mode === "edit" ? {
                 edit,
@@ -621,8 +633,8 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
           <span className={styles.launcherName}>
             {cfg.brand?.name?.trim() || "QA"}
           </span>
-          {shown.length > 0 && (
-            <span className={styles.launcherCount}>{shown.length}</span>
+          {draftCount > 0 && (
+            <span className={styles.launcherCount}>{draftCount}</span>
           )}
         </button>
       )}
