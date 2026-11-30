@@ -5,20 +5,25 @@ const googleKeys = createRemoteJWKSet(
   new URL("https://www.googleapis.com/oauth2/v3/certs")
 );
 const issuer = "qa-studio";
-const audience = "qa-studio-dashboard";
-const sessionCookie = "qa-studio-dashboard";
 const sessionAge = 8 * 60 * 60;
+const sessions = {
+  dashboard: { name: "qa-studio-dashboard", path: "/dashboard" },
+  submission: { name: "qa-studio-submission", path: "/api/qa-submissions" },
+} as const;
 
-export const getAuthConfig = () => {
+export type AuthScope = keyof typeof sessions;
+
+export const getAuthConfig = (scope: AuthScope = "dashboard") => {
   const clientId = process.env.QA_GOOGLE_CLIENT_ID?.trim();
-  const domain = process.env.QA_GOOGLE_DOMAIN?.trim().toLowerCase();
-  const email = process.env.QA_GOOGLE_ALLOWED_EMAIL?.trim().toLowerCase();
+  const domain = scope === "submission"
+    ? "mangomint.com"
+    : process.env.QA_GOOGLE_DOMAIN?.trim().toLowerCase();
+  const email = scope === "dashboard" ? process.env.QA_GOOGLE_ALLOWED_EMAIL?.trim().toLowerCase() : undefined;
   const secret = new TextEncoder().encode(process.env.QA_SESSION_SECRET ?? "");
 
-  if (!clientId || !domain || !email?.endsWith(`@${domain}`) || secret.length < 32) {
-    return null;
-  }
-  return { clientId, domain, email, secret };
+  if (!clientId || !domain || secret.length < 32) return null;
+  if (scope === "dashboard" && !email?.endsWith(`@${domain}`)) return null;
+  return { clientId, domain, email, secret, session: sessions[scope] };
 };
 
 type AuthConfig = NonNullable<ReturnType<typeof getAuthConfig>>;
@@ -34,7 +39,8 @@ export const verifyGoogle = async (credential: string, config: AuthConfig) => {
     payload.email_verified !== true ||
     payload.hd !== config.domain ||
     typeof payload.email !== "string" ||
-    payload.email.toLowerCase() !== config.email ||
+    !payload.email.toLowerCase().endsWith(`@${config.domain}`) ||
+    (config.email && payload.email.toLowerCase() !== config.email) ||
     !payload.sub
   ) {
     throw new Error("The Google account is not allowed.");
@@ -46,35 +52,38 @@ export const startSession = async (subject: string, config: AuthConfig) => {
   const token = await new SignJWT({ email: config.email })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuer(issuer)
-    .setAudience(audience)
+    .setAudience(config.session.name)
     .setSubject(subject)
     .setIssuedAt()
     .setExpirationTime(`${sessionAge}s`)
     .sign(config.secret);
 
-  (await cookies()).set(sessionCookie, token, {
+  (await cookies()).set(config.session.name, token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
-    path: "/dashboard",
+    path: config.session.path,
     maxAge: sessionAge,
   });
 };
 
-export const hasSession = async () => {
-  const config = getAuthConfig();
-  const token = (await cookies()).get(sessionCookie)?.value;
-  if (!config || !token) return false;
+export const sessionExpiry = async (scope: AuthScope = "dashboard") => {
+  const config = getAuthConfig(scope);
+  if (!config) return null;
+  const token = (await cookies()).get(config.session.name)?.value;
+  if (!token) return null;
 
   try {
     const { payload } = await jwtVerify(token, config.secret, {
       issuer,
-      audience,
+      audience: config.session.name,
       algorithms: ["HS256"],
       requiredClaims: ["sub", "exp"],
     });
-    return payload.email === config.email;
+    return !config.email || payload.email === config.email ? payload.exp : null;
   } catch {
-    return false;
+    return null;
   }
 };
+
+export const hasSession = async (scope: AuthScope = "dashboard") => Boolean(await sessionExpiry(scope));

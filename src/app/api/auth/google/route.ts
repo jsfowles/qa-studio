@@ -1,7 +1,11 @@
 import { getAuthConfig, startSession, verifyGoogle } from "../../../auth";
+import { deployedDemoEnabled } from "../../../../server/demo-feedback";
 
 export const POST = async (request: Request) => {
-  const config = getAuthConfig();
+  const submission = new URL(request.url).searchParams.get("scope") === "submission";
+  if (submission && !deployedDemoEnabled()) return new Response(null, { status: 404 });
+
+  const config = getAuthConfig(submission ? "submission" : "dashboard");
   if (!config) {
     return new Response(null, { status: 503 });
   }

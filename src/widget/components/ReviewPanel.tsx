@@ -20,6 +20,9 @@ type ReviewPanelProps = {
   onBackToDrafts: () => void;
   canCopy: boolean;
   onCopy: () => void;
+  onSubmit?: () => void;
+  canSubmit: boolean;
+  submitting: boolean;
   undoNotice: ReactNode;
   editor: CommentEditorProps | null;
   savedComment: boolean;
@@ -47,6 +50,9 @@ export const ReviewPanel = ({
   onBackToDrafts,
   canCopy,
   onCopy,
+  onSubmit,
+  canSubmit,
+  submitting,
   undoNotice,
   editor,
   savedComment,
@@ -173,6 +179,18 @@ export const ReviewPanel = ({
         )}
         {editor && <CommentEditor {...editor} />}
       </div>
+      {loaded && dockedList && onSubmit && (
+        <footer className={styles.editActions}>
+          <button
+            className={sharedStyles.primary}
+            type="button"
+            disabled={!canSubmit || submitting}
+            onClick={onSubmit}
+          >
+            {submitting ? "Submitting…" : "Submit QA"}
+          </button>
+        </footer>
+      )}
       {editor && (
         <footer className={styles.editActions}>
           {savedComment && (

@@ -107,6 +107,8 @@ export const annotationSchema = z.object({
 });
 export type Annotation = z.infer<typeof annotationSchema>;
 const projectSchema = z.object({
+  pr: z.string().regex(/^[1-9]\d{0,9}$/).optional(),
+  branch: z.string().min(1).max(255).optional(),
   id: z.string().min(1).max(80),
   name: z.string().min(1).max(160),
   previewUrl: webUrl,

@@ -4,19 +4,13 @@ Add comments to a site preview, then open **Drafts** and choose **Copy JSON** to
 
 ## Embed in a web preview
 
-Add the public script to the preview page.
+Add the public script once in the site's preview layout.
 
 ```html
-<script defer src="https://qa-studio-fawn.vercel.app/qa-studio.js"></script>
+<script defer src="https://qa-studio-fawn.vercel.app/qa-studio.js" data-project="mangomint/mt-www"></script>
 ```
 
-Use the same script in each browser preview. It bundles its own React runtime and mounts in a shadow root, so the host does not need to import React or share its styles. Add the tag once to the preview's HTML document or framework layout. For `mt-api`, embed it in the browser page used to exercise the API.
-
-To identify a preview in the widget and exported JSON, set a name on the same tag.
-
-```html
-<script defer src="https://qa-studio-fawn.vercel.app/qa-studio.js" data-qa-studio='{"brand":{"name":"GROW-178 QA"}}'></script>
-```
+QA Studio registers each project's allowed preview origins on the server. Reviewers select **Sign in to QA** and use their work Google account to open the tools. Copy JSON and Submit QA both use the project ID from the tag.
 
 Use HTTPS or localhost for clipboard access. Run `npm run dev` and open `/prototype/` to try the widget locally.
 

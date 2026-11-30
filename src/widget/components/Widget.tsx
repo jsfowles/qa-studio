@@ -34,8 +34,16 @@ import { useElementPicker } from "../useElementPicker";
 import { copyJson, useDrafts } from "../drafts";
 
 export type WidgetConfig = {
+  projectId?: string;
+  review?: Pick<Project, "pr" | "branch">;
+  loadEditor?: () => Annotation | undefined;
+  trackEditor?: (value: Annotation | null) => void;
   brand?: { name?: string; logo?: string; accent?: string };
   breakpoints: Project["breakpoints"];
+  submit?: {
+    send: (json: string, canLeavePage: () => boolean) => Promise<boolean>;
+    scope?: "page";
+  };
   host: HTMLElement;
   shadow: ShadowRoot;
 };
@@ -51,8 +59,9 @@ const parseBreakpoints = (value: unknown) => {
 };
 
 const localProject = (cfg: WidgetConfig): Project => ({
-  id: "page-feedback",
-  name: cfg.brand?.name || "Page feedback",
+  ...cfg.review,
+  id: cfg.projectId ?? "page-feedback",
+  name: cfg.brand?.name || cfg.projectId || "Page feedback",
   previewUrl: capturePageUrl(),
   origins: [location.origin],
   breakpoints: parseBreakpoints(cfg.breakpoints),
@@ -70,9 +79,11 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
   const nativeAttachments = typeof cfg.host.showPopover === "function";
   const [railFocus, setRailFocus] = useState("qa-rail-comment");
   const [project, setProject] = useState<Project | null>(null);
-  const [mode, setMode] = useState<ReviewMode>("list");
-  const [open, setOpen] = useState(innerWidth > 480);
-  const [edit, setEdit] = useState<Annotation | null>(null);
+  const [edit, setEdit] = useState<Annotation | null>(() => cfg.loadEditor?.() ?? null);
+  const [mode, setMode] = useState<ReviewMode>(edit ? "edit" : "list");
+  const [open, setOpen] = useState(Boolean(edit) || innerWidth > 480);
+  const trackEditor = useEffectEvent(() => cfg.trackEditor?.(edit));
+  useEffect(() => { trackEditor(); }, [edit]);
   const [pins, setPins] = useState(() => {
     try {
       return localStorage.getItem("qa-studio:show-pins") !== "false";
@@ -84,8 +95,11 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const submissionPending = useRef(false);
   const [ready, setReady] = useState(false);
   const drafts = useDrafts({
+    projectId: cfg.projectId,
     syncEnabled: Boolean(project && mode === "list"),
     onError: noteError,
     onStatus: setStatus,
@@ -429,6 +443,24 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
       noteError(error);
     }
   };
+  const submitFeedback = async () => {
+    if (!cfg.submit || !project || !ready || submissionPending.current) return;
+    submissionPending.current = true;
+    setSubmitting(true);
+    setError("");
+    setStatus("");
+    try {
+      const canLeavePage = () => !editRef.current && drafts.isPersisted();
+      if (await cfg.submit.send(drafts.prepareExport(project, cfg.submit.scope), canLeavePage)) {
+        setStatus("QA submitted.");
+      }
+    } catch (error) {
+      noteError(error);
+    } finally {
+      submissionPending.current = false;
+      setSubmitting(false);
+    }
+  };
   useLayoutEffect(() => {
     if (viewedJson) cfg.shadow.getElementById("qa-json")?.focus();
   }, [cfg.shadow, viewedJson]);
@@ -539,6 +571,9 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
               }}
               canCopy={canComment && draftCount > 0}
               onCopy={() => void copyFeedback()}
+              onSubmit={cfg.submit && (() => void submitFeedback())}
+              canSubmit={canComment && (cfg.submit?.scope === "page" ? shown.length : draftCount) > 0}
+              submitting={submitting}
               undoNotice={undoNotice}
               editor={edit && mode === "edit" ? {
                 edit,

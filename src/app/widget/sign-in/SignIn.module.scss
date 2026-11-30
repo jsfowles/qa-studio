@@ -1,0 +1,13 @@
+@use "../../../styles/tokens";
+.page {
+  @include tokens.design-tokens;
+  min-height: 95dvh;
+  padding: 20px;
+  display: grid;
+  place-items: center;
+  color: var(--qa-ink);
+  font-family: var(--qa-font);
+  section { width: min(100%, 360px); }
+  h1 { margin: 0; font-size: 28px; }
+  p { margin: 12px 0 24px; }
+}

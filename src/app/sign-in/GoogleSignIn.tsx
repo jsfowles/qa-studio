@@ -16,20 +16,29 @@ type GoogleIdentity = {
   };
 };
 
-const GoogleSignIn = ({ clientId, domain }: { clientId: string; domain: string }) => {
+type Props = {
+  clientId: string;
+  domain: string;
+  returnTo?: string;
+  onSignedIn?: () => void;
+};
+
+const GoogleSignIn = ({ clientId, domain, returnTo, onSignedIn }: Props) => {
   const button = useRef<HTMLDivElement>(null);
   const [error, setError] = useState("");
 
   const signIn = async ({ credential }: { credential: string }) => {
     setError("");
-    const response = await fetch("/api/auth/google", {
+    const endpoint = returnTo || onSignedIn ? "/api/auth/google?scope=submission" : "/api/auth/google";
+    const response = await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ credential }),
     }).catch(() => null);
 
     if (response?.ok) {
-      window.location.replace("/dashboard");
+      if (onSignedIn) onSignedIn();
+      else window.location.replace(returnTo ?? "/dashboard");
     } else {
       setError(response?.status === 401
         ? "This Google account does not have access to QA Studio."
