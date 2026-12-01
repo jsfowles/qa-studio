@@ -51,14 +51,18 @@ beforeEach(() => {
 });
 
 // Each screen is one path through the same page; none may fail before it renders.
-it("builds every dashboard screen for a signed-in reviewer", async () => {
+it("builds both dashboard screens for a signed-in reviewer", async () => {
   await expect(open([])).resolves.toBeTruthy();
-  await expect(open(project.split("/"))).resolves.toBeTruthy();
   await expect(open([...project.split("/"), "GROW-130"])).resolves.toBeTruthy();
 
+  mocks.listRounds.mockResolvedValue([{ ...round, handed: true }]);
+  await expect(open([])).resolves.toBeTruthy();
   mocks.listRounds.mockResolvedValue([]);
   await expect(open([])).resolves.toBeTruthy();
-  await expect(open(project.split("/"))).resolves.toBeTruthy();
+});
+
+it("sends the old one-project address to that project's card", async () => {
+  await expect(open(project.split("/"))).rejects.toThrow("redirect:/dashboard#mangomint/mt-www");
 });
 
 it("answers not found for a session that does not exist", async () => {

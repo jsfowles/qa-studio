@@ -5,8 +5,6 @@ export const day = (value: string) =>
     day: "numeric",
     timeZone: "UTC",
   }).format(new Date(value));
-export const roundByline = (r: Round) =>
-  [r.reviewer?.split(/[ @]/)[0], day(r.created)].filter(Boolean).join(" · ");
 export const projectPath = (id: string) =>
   "/dashboard/" + id.split("/").map(encodeURIComponent).join("/");
 export const resolveDashboardPath = (segments: string[], projects: { id: string }[]) => {

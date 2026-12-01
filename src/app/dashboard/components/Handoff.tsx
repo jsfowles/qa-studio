@@ -1,6 +1,6 @@
 "use client";
 import { Check, Clipboard } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { handoffText, markHandedOff } from "@/app/dashboard/actions";
 import { HandoffPreview } from "./HandoffPreview";
 import s from "./Handoff.module.scss";
@@ -18,7 +18,7 @@ export const Handoff = ({
   count: number;
   handed: boolean;
   priorities: ("high" | "medium" | "low")[];
-  meta: string;
+  meta: ReactNode;
 }) => {
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);

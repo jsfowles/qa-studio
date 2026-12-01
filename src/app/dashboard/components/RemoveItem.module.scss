@@ -1,23 +1,105 @@
-.control {
-  display: inline-flex;
-  align-items: center;
+.trigger {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--qa-rim);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--qa-surface) 60%, transparent);
+  color: var(--qa-muted);
+  cursor: pointer;
+  transition: color 150ms, background-color 150ms, border-color 150ms;
+
+  &:hover,
+  &:has(+ :popover-open) {
+    border-color: color-mix(in srgb, var(--qa-danger) 40%, transparent);
+    background: color-mix(in srgb, var(--qa-danger) 14%, transparent);
+    color: var(--qa-danger);
+  }
+}
+.panel {
+  width: min(300px, calc(100vw - 32px));
+  box-sizing: border-box;
+  margin: 8px 0;
+  padding: 16px;
+  border: 1px solid var(--qa-rim);
+  border-radius: 24px;
+  background: var(--qa-surface);
+  box-shadow: inset 0 1px 0 var(--qa-highlight),
+    0 20px 48px -16px color-mix(in srgb, var(--qa-shadow-ink) 70%, transparent);
+  color: var(--qa-ink);
+  font: inherit;
+  transform-origin: top right;
+  // Without anchor positioning the panel keeps the browser's centred placement.
+  @supports (position-area: block-end span-inline-start) {
+    inset: auto;
+    position-area: block-end span-inline-start;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
+  transition: opacity 160ms ease-out, scale 160ms ease-out, display 160ms allow-discrete,
+    overlay 160ms allow-discrete;
+
+  &:not(:popover-open) {
+    opacity: 0;
+    scale: 0.96;
+  }
+  @starting-style {
+    &:popover-open {
+      opacity: 0;
+      scale: 0.96;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+
+  p {
+    margin: 0 0 16px;
+    color: var(--qa-muted);
+  }
+  strong {
+    display: block;
+    margin-bottom: 4px;
+    color: var(--qa-ink);
+    font-weight: 600;
+  }
+  [role="alert"] {
+    color: var(--qa-danger);
+  }
+}
+.actions {
+  display: flex;
+  justify-content: flex-end;
   gap: 8px;
-  color: var(--qa-danger);
-  font-size: 13px;
 
   button {
-    display: grid;
-    place-items: center;
-    width: 32px;
-    height: 32px;
-    padding: 0;
-    border: 0;
+    min-height: 36px;
+    padding: 0 16px;
+    border: 1px solid var(--qa-rim);
     border-radius: 999px;
-    background: transparent;
-    color: inherit;
+    background: color-mix(in srgb, var(--qa-surface) 70%, transparent);
+    color: var(--qa-ink);
+    font: inherit;
+    font-weight: 600;
     cursor: pointer;
 
-    &:hover { background: color-mix(in srgb, var(--qa-danger) 12%, transparent); }
-    &:disabled { cursor: wait; opacity: 0.5; }
+    &:hover {
+      background: var(--qa-tile);
+    }
+    &:disabled {
+      cursor: wait;
+      opacity: 0.6;
+    }
+  }
+  .danger {
+    border-color: transparent;
+    background: var(--qa-danger);
+    color: var(--qa-page);
+
+    &:hover {
+      background: color-mix(in srgb, var(--qa-danger) 85%, white);
+    }
   }
 }

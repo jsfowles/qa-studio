@@ -84,7 +84,7 @@ export const HandoffPreview = ({
 }: {
   id: string;
   number: number;
-  meta: string;
+  meta: ReactNode;
   busy: boolean;
   status: string;
   onCopy: (kind: Kind) => void;

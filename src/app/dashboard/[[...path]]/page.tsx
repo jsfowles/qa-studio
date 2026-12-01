@@ -20,11 +20,9 @@ import {
   branchPullsUrl,
   day,
   plural,
-  projectPath,
   pullRequests,
   resolveDashboardPath,
   roundPath,
-  roundByline,
   sessionKind,
   sessionLabel,
   sessionTitle,
@@ -32,10 +30,11 @@ import {
 } from "@/app/dashboard/format";
 import { RemoveItem } from "@/app/dashboard/components/RemoveItem";
 import { Handoff } from "@/app/dashboard/components/Handoff";
+import { SentTime } from "@/app/dashboard/components/SentTime";
 import s from "./page.module.scss";
 
 export const dynamic = "force-dynamic";
-export const viewport: Viewport = { colorScheme: "light dark" };
+export const viewport: Viewport = { colorScheme: "dark" };
 
 type Props = {
   params: Promise<{ path?: string[] }>;
@@ -64,6 +63,13 @@ const RoundDots = ({ group }: { group: Round[] }) => {
   );
 };
 
+const Byline = ({ round }: { round: Round }) => (
+  <>
+    {round.reviewer && round.reviewer.split(/[ @]/)[0] + " · "}
+    <SentTime at={new Date(round.created).toISOString()} />
+  </>
+);
+
 const Dashboard = async ({ params, searchParams }: Props) => {
   const user = await sessionUser();
   if (!user) redirect("/sign-in");
@@ -72,6 +78,7 @@ const Dashboard = async ({ params, searchParams }: Props) => {
   const route = resolveDashboardPath(path, projects);
   if (!route) notFound();
   const { project, session } = route;
+  if (project && !session) redirect("/dashboard#" + project);
   const rounds = await listRounds(project);
   const group = rounds.filter((r) => r.session === session);
   if (session && !group.length) notFound();
@@ -107,19 +114,13 @@ const Dashboard = async ({ params, searchParams }: Props) => {
         <header>
           <Link href="/dashboard" className={s.brand} aria-label="QA Studio, all projects" />
           <nav className={s.crumbs} aria-label="Breadcrumb">
-            {project ? (
+            {active ? (
               <>
                 <Link href="/dashboard">Projects</Link>
                 <span className={s.separator}>/</span>
-                {active ? (
-                  <>
-                    <Link href={projectPath(project)}>{shortName(project)}</Link>
-                    <span className={s.separator}>/</span>
-                    <strong>{sessionLabel(active)}</strong>
-                  </>
-                ) : (
-                  <strong>{shortName(project)}</strong>
-                )}
+                <Link href={"/dashboard#" + active.project}>{shortName(active.project)}</Link>
+                <span className={s.separator}>/</span>
+                <strong>{sessionLabel(active)}</strong>
               </>
             ) : (
               <strong>Projects</strong>
@@ -138,7 +139,7 @@ const Dashboard = async ({ params, searchParams }: Props) => {
               <RemoveItem
                 target={{ kind: "session", project: active.project, session: active.session }}
                 label={`the ${sessionLabel(active)} session`}
-                destination={projectPath(active.project)}
+                destination="/dashboard"
               />
               {(preview || ticket || prs.length > 0 || (branch && isRepository(active.project))) && (
                 <div className={s.tags}>
@@ -188,7 +189,9 @@ const Dashboard = async ({ params, searchParams }: Props) => {
                           .join(" · ")}
                       </span>
                       {open && !r.handed && <span className={s.pill}>To review</span>}
-                      <span className={s.byline}>{roundByline(r)}</span>
+                      <span className={s.byline}>
+                        <Byline round={r} />
+                      </span>
                       {!open && <ChevronRight />}
                     </>
                   );
@@ -199,7 +202,7 @@ const Dashboard = async ({ params, searchParams }: Props) => {
                         <RemoveItem
                           target={{ kind: "round", project: r.project, session: r.session, id: r.id }}
                           label={`Round ${r.number}`}
-                          destination={projectPath(r.project)}
+                          destination={group.length > 1 ? roundPath(group[0], group[0]) : "/dashboard"}
                         />
                       </div>
                       {comments.map((item, i) => {
@@ -224,7 +227,11 @@ const Dashboard = async ({ params, searchParams }: Props) => {
                                   <a className={s.pageLink} href={item.capture.url}>
                                     {item.capture.path}
                                   </a>
-                                  {item.video && <a href={item.video}>Recording</a>}
+                                  {item.video && (
+                                    <a className={s.pageLink} href={item.video}>
+                                      Recording
+                                    </a>
+                                  )}
                                 </p>
                               </div>
                               {item.image && (
@@ -251,123 +258,91 @@ const Dashboard = async ({ params, searchParams }: Props) => {
                 handed={active.handed}
                 count={active.count}
                 priorities={comments.map((c) => c.priority)}
-                meta={[
-                  shortName(active.project),
-                  sessionKind(active.session) !== "branch" && sessionLabel(active),
-                  sessionKind(active.session) === "ticket" && active.ref !== "none" && "from #" + active.ref,
-                  plural(active.count, "comment"),
-                  roundByline(active),
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
+                meta={
+                  <>
+                    {[
+                      shortName(active.project),
+                      sessionKind(active.session) !== "branch" && sessionLabel(active),
+                      sessionKind(active.session) === "ticket" && active.ref !== "none" && "from #" + active.ref,
+                      plural(active.count, "comment"),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    {" · "}
+                    <Byline round={active} />
+                  </>
+                }
               />
             </div>
           </>
         ) : (
           <>
-            {!project && <h1 className={s.heading}>Projects</h1>}
+            <h1 className={s.heading}>Projects</h1>
             <div className={s.cards}>
-              {projects
-                .filter((p) => !project || p.id === project)
-                .map((p) => {
-                  const rows = rounds.filter((r) => r.project === p.id),
-                    waiting = rows.filter((r) => !r.handed),
-                    sessions = bySession(rows);
-                  const metrics = (
-                    <div className={s.metrics}>
-                      {[
-                        [waiting.length, "round", " to review"],
-                        [rows.reduce((total, round) => total + round.count, 0), "comment", ""],
-                        [sessions.length, "session", ""],
-                      ].map(([n, label, end]) => (
-                        <span key={label}>
-                          <strong>{n}</strong>
-                          <small>
-                            {label}
-                            {n !== 1 ? "s" : ""}
-                            {end}
-                          </small>
-                        </span>
-                      ))}
-                    </div>
-                  );
+              {projects.map((p) => {
+                const rows = rounds.filter((r) => r.project === p.id),
+                  sessions = bySession(rows),
+                  waiting = sessions.filter((group) => group.some((r) => !r.handed)),
+                  done = sessions.filter((group) => !waiting.includes(group));
+                const sessionRow = (group: Round[]) => {
+                  const latest = group[0],
+                    pending = group.find((r) => !r.handed),
+                    r = pending || latest;
                   return (
-                    <section key={p.id} className={project ? undefined : s.card}>
-                      {project ? (
-                        <div className={s.projectHead}>
-                          <div className={s.intro}>
-                            <h1>{shortName(project)}</h1>
-                            <RemoveItem
-                              target={{ kind: "project", project }}
-                              label={project}
-                              destination="/dashboard"
-                            />
-                            {rows.length > 0 && metrics}
-                          </div>
-                        </div>
-                      ) : (
-                        <Link className={s.tile} href={projectPath(p.id)}>
-                          <span className={s.tileText}>
-                            <span className={s.tileTitle}>{shortName(p.id)}</span>
-                            {metrics}
-                          </span>
-                        </Link>
-                      )}
-                      <div className={project ? s.projectRows : undefined}>
-                        {sessions.map((group) => {
-                          const latest = group[0],
-                            pending = group.find((r) => !r.handed),
-                            r = pending || latest,
-                            count = pullRequests(group).length,
-                            tag = sessionTag(latest);
-                          if (!project && !pending) return null;
-                          const title = sessionTitle(group);
-                          const meta = {
-                            ticket: [tag, count ? plural(count, "pull request") : "Branch only"],
-                            pr: [tag, "No ticket"],
-                            branch: [tag],
-                            none: [],
-                          }[sessionKind(latest.session)].filter((label) => label && label !== title);
-                          if (!pending) meta.unshift(`Round ${r.number}`);
-                          return (
-                            <Link
-                              key={latest.session}
-                              className={project ? s.projectRow : s.row}
-                              href={roundPath(r, latest)}
-                            >
-                              <span className={pending ? s.dot : s.hollow} />
-                              {project ? (
-                                <>
-                                  <span className={s.rowText}>
-                                    <strong>{title}</strong>
-                                    <span className={s.rowMeta}>
-                                      <RoundDots group={group} />
-                                      {meta.join(" · ")}
-                                    </span>
-                                  </span>
-                                  {pending && (
-                                    <span className={s.pill}>Round {r.number} to review</span>
-                                  )}
-                                </>
-                              ) : (
-                                <>
-                                  <strong className={s.rowTitle}>{title}</strong>
-                                  <span className={s.rowMeta}>
-                                    <RoundDots group={group} />
-                                    {[tag, `Round ${r.number}`, roundByline(r)].filter(Boolean).join(" · ")}
-                                  </span>
-                                </>
-                              )}
-                              <span className={s.chevron}>
-                                <ChevronRight />
-                              </span>
-                            </Link>
-                          );
-                        })}
-                      </div>
-                    </section>
+                    <Link key={latest.session} className={s.row} href={roundPath(r, latest)}>
+                      <span className={pending ? s.dot : s.hollow} />
+                      <strong className={s.rowTitle}>{sessionTitle(group)}</strong>
+                      <span className={s.rowMeta}>
+                        <RoundDots group={group} />
+                        <span>
+                          {[sessionTag(latest), pending ? `Round ${r.number}` : plural(group.length, "round")]
+                            .filter(Boolean)
+                            .join(" · ")}
+                          {" · "}
+                          <Byline round={r} />
+                        </span>
+                      </span>
+                      <span className={s.chevron}>
+                        <ChevronRight />
+                      </span>
+                    </Link>
                   );
-                })}
+                };
+                return (
+                  <section key={p.id} id={p.id} className={s.card}>
+                    <div className={s.tile}>
+                      <h2 className={s.tileTitle}>{shortName(p.id)}</h2>
+                      <RemoveItem target={{ kind: "project", project: p.id }} label={p.id} destination="/dashboard" />
+                      <div className={s.metrics}>
+                        {[
+                          [rows.filter((r) => !r.handed).length, "round", " to review"],
+                          [rows.reduce((total, round) => total + round.count, 0), "comment", ""],
+                          [sessions.length, "session", ""],
+                        ].map(([n, label, end]) => (
+                          <span key={label}>
+                            <strong>{n}</strong>
+                            <small>
+                              {label}
+                              {n !== 1 ? "s" : ""}
+                              {end}
+                            </small>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                    {waiting.map(sessionRow)}
+                    {done.length > 0 && (
+                      <details className={s.done}>
+                        <summary className={s.row}>
+                          <ChevronRight />
+                          {done.length} handed off
+                        </summary>
+                        {done.map(sessionRow)}
+                      </details>
+                    )}
+                  </section>
+                );
+              })}
             </div>
           </>
         )}

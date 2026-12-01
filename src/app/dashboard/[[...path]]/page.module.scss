@@ -74,6 +74,7 @@
   gap: 24px;
 }
 .card {
+  scroll-margin-top: 96px;
   padding: 8px;
   background: var(--qa-surface);
   border-radius: 32px;
@@ -81,11 +82,10 @@
     0 20px 48px -20px color-mix(in srgb, var(--qa-shadow-ink) 25%, transparent);
 }
 .tile {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 24px 40px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-content: space-between;
+  gap: 32px 16px;
   min-height: 160px;
   box-sizing: border-box;
   padding: 24px 28px;
@@ -95,28 +95,17 @@
       color-mix(in srgb, var(--qa-select) 14%, transparent),
       color-mix(in srgb, var(--qa-select) 0%, transparent) 70%
     ),
-    linear-gradient(135deg, var(--tile-start), var(--qa-tile));
-  --tile-start: color-mix(in srgb, var(--qa-fill) 97%, var(--qa-select));
-  @media (prefers-color-scheme: dark) {
-    --tile-start: color-mix(in oklab, var(--qa-fill) 40%, var(--qa-tile));
-  }
-  color: var(--qa-ink);
-  text-decoration: none;
-}
-.tileText {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 32px;
-  align-self: stretch;
+    linear-gradient(135deg, color-mix(in oklab, var(--qa-fill) 40%, var(--qa-tile)), var(--qa-tile));
 }
 .tileTitle {
+  margin: 0;
   font-size: 24px;
   line-height: 32px;
   font-weight: 600;
   letter-spacing: -0.02em;
 }
 .metrics {
+  grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -211,8 +200,9 @@
   font-weight: 600;
 }
 .intro {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
   gap: 16px;
   margin-bottom: 56px;
 }
@@ -222,17 +212,6 @@
   line-height: 40px;
   font-weight: 600;
   letter-spacing: -0.025em;
-}
-.projectHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 24px 40px;
-  margin-bottom: 56px;
-  .intro {
-    margin-bottom: 0;
-  }
 }
 .rowMeta {
   display: flex;
@@ -253,34 +232,22 @@
     background: var(--qa-select);
   }
 }
-.projectRows {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+.done {
+  margin-top: 8px;
+  border-top: 1px solid var(--qa-divider);
 }
-.projectRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
-  min-height: 76px;
-  box-sizing: border-box;
-  padding: 12px 20px 12px 28px;
-  border-radius: 38px;
-  background: var(--qa-surface);
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--qa-shadow-ink) 5%, transparent),
-    0 20px 48px -20px color-mix(in srgb, var(--qa-shadow-ink) 25%, transparent);
-  color: var(--qa-ink);
-  text-decoration: none;
+.done summary {
+  color: var(--qa-muted);
+  cursor: pointer;
+  &::-webkit-details-marker {
+    display: none;
+  }
+  svg {
+    margin-left: -3px;
+  }
 }
-.rowText {
-  flex: 1;
-  min-width: 240px;
-  margin-left: 4px;
-}
-.rowText strong {
-  display: block;
-  font-weight: 600;
+.done[open] summary svg {
+  rotate: 90deg;
 }
 .pill {
   white-space: nowrap;
@@ -304,6 +271,7 @@
   max-width: 22ch;
 }
 .tags {
+  grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -358,7 +326,7 @@
   min-height: 52px;
   padding: 8px 24px;
 }
-.roundHead strong {
+.roundHead > strong {
   margin-left: 4px;
   font-weight: 600;
 }
@@ -462,38 +430,30 @@
 }
 .dashboard {
   @include tokens.design-tokens;
-  /* The page behind the cards, the rim and top highlight on glass, the color shadows mix from,
-     and the filled pill with its text. Dark mode follows the system setting. */
-  --qa-page: color-mix(in srgb, var(--qa-fill) 30%, var(--qa-surface));
-  --qa-rim: color-mix(in srgb, var(--qa-surface) 90%, transparent);
-  --qa-highlight: var(--qa-surface);
-  --qa-shadow-ink: var(--qa-ink);
-  --qa-select-fill: var(--qa-select);
-  --qa-on-select: var(--qa-surface);
-  @media (prefers-color-scheme: dark) {
-    --qa-ink: #e6edf3;
-    --qa-muted: #9aa8bc;
-    --qa-line: #36445c;
-    --qa-fill: #173a42;
-    --qa-surface: #161e2c;
-    --qa-select: #7cc7d4;
-    --qa-on-select-muted: #bfe0e6;
-    --qa-status-outline: #66748a;
-    --qa-ok: #52bd8b;
-    --qa-warning: #dba446;
-    --qa-danger: #ec6872;
-    --qa-tile: #1e2838;
-    --qa-divider: rgb(255 255 255 / 0.07);
-    --qa-page: #0d131d;
-    --qa-rim: rgb(255 255 255 / 0.08);
-    --qa-highlight: rgb(255 255 255 / 0.07);
-    --qa-shadow-ink: #02060e;
-    --qa-select-fill: #135f6e;
-    --qa-on-select: #fff;
-    --qa-shadow: inset 0 1px 0 var(--qa-highlight), 0 24px 56px -20px rgb(2 6 14 / 0.7),
-      0 2px 6px rgb(2 6 14 / 0.3);
-    --qa-shadow-primary: inset 0 1px 0 rgb(255 255 255 / 0.6), 0 8px 16px -8px rgb(0 0 0 / 0.5);
-  }
+  /* The dashboard is dark only. These replace the shared light values and add the page behind the cards,
+     the rim and top highlight on glass, the color shadows mix from, and the filled pill with its text. */
+  --qa-ink: #e6edf3;
+  --qa-muted: #9aa8bc;
+  --qa-line: #36445c;
+  --qa-fill: #173a42;
+  --qa-surface: #161e2c;
+  --qa-select: #7cc7d4;
+  --qa-on-select-muted: #bfe0e6;
+  --qa-status-outline: #66748a;
+  --qa-ok: #52bd8b;
+  --qa-warning: #dba446;
+  --qa-danger: #ec6872;
+  --qa-tile: #1e2838;
+  --qa-divider: rgb(255 255 255 / 0.07);
+  --qa-page: #0d131d;
+  --qa-rim: rgb(255 255 255 / 0.08);
+  --qa-highlight: rgb(255 255 255 / 0.07);
+  --qa-shadow-ink: #02060e;
+  --qa-select-fill: #135f6e;
+  --qa-on-select: #fff;
+  --qa-shadow: inset 0 1px 0 var(--qa-highlight), 0 24px 56px -20px rgb(2 6 14 / 0.7),
+    0 2px 6px rgb(2 6 14 / 0.3);
+  --qa-shadow-primary: inset 0 1px 0 rgb(255 255 255 / 0.6), 0 8px 16px -8px rgb(0 0 0 / 0.5);
   :global(body):has(&) {
     margin: 0;
   }
@@ -504,6 +464,9 @@
     width: 16px;
     height: 16px;
     stroke-width: 1.5;
+  }
+  time {
+    white-space: nowrap;
   }
   :focus-visible {
     outline: 2px solid var(--qa-select);
@@ -526,14 +489,16 @@
 .pageLink:hover {
   background: var(--qa-fill);
 }
-.row:hover,
-.projectRow:hover {
+.row:hover {
   background-color: var(--qa-tile);
 }
 @media (max-width: 480px) {
-  .rowTitle,
-  .rowText {
-    min-width: min(240px, 80%);
+  .rowTitle {
+    min-width: min(240px, 60%);
+  }
+  .rowMeta {
+    order: 1;
+    flex-basis: 100%;
   }
   .intro h1,
   .copy,
@@ -541,11 +506,4 @@
   .byline {
     overflow-wrap: anywhere;
   }
-}
-
-.projectRow:has(.hollow) {
-  border: 1px solid var(--qa-rim);
-  @include tokens.glass;
-  box-shadow: inset 0 1px 0 var(--qa-highlight),
-    0 8px 24px -12px color-mix(in srgb, var(--qa-shadow-ink) 20%, transparent);
 }
