@@ -1,4 +1,5 @@
 import { database } from "./database";
+import { projectBrief } from "./projects";
 import { roundPrompt } from "@/widget/round-prompt";
 import type { Annotation, FeedbackFile } from "@/widget/model";
 
@@ -65,12 +66,13 @@ const loadRound = async <S>(id: string, images: boolean, shot: (type: string, im
   const annotations = items.map((r) =>
     ordered({ ...(r.annotation as Annotation), screenshot: r.image === null ? null : shot(r.content_type, r.image) }, commentKeys)
   );
+  const round = { ...metadata, batch: { ...metadata.batch, annotations } };
   return {
     project: row.project as string,
     ref: row.ref as string,
     session: row.session as string,
     number: row.number as number,
-    feedback: tidy({ ...metadata, batch: { ...metadata.batch, annotations }, prompt: roundPrompt(annotations) }),
+    feedback: tidy({ ...round, prompt: roundPrompt(round, projectBrief(row.project)) }),
   };
 };
 export const roundExport = (id: string) =>

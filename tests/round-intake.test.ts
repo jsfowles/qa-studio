@@ -90,6 +90,33 @@ it("keeps an image sent with its comment", async () => {
   expect((await roundExport(receipt!.id))?.feedback.batch.annotations[0].screenshot).toBe(pngImage);
 });
 
+it("hands off a round with its project's brief and where to find each image", async () => {
+  const project = "mangomint/mt-grove";
+  const sent = widgetExport({ project, branch: "main", comments: ["Match this reference.", "No image here."], screenshot: pngImage });
+  sent.batch.annotations[0].imageType = "upload";
+  sent.batch.annotations[1].screenshot = null;
+
+  const receipt = await receiveRound(sent, { project, origin: preview }, reviewer, noPulls);
+  const prompt = (await roundExport(receipt!.id))?.feedback.prompt;
+
+  expect(prompt).toContain("left 2 comments.");
+  expect(prompt).toContain(`Round: mt-www feedback · id ${sent.batch.id} · sent ${sent.exportedAt}`);
+  expect(prompt).toContain("Branch: main · PR: not recorded");
+  expect(prompt).toContain("<project_brief>\nStack: Astro 7, GSAP, Lenis.");
+  expect(prompt).toContain("Image: uploaded reference, in the round data at .batch.annotations[0].screenshot");
+  expect(prompt).toContain("Image: none");
+});
+
+it("says in the prompt when a project has no brief", async () => {
+  const { project, from } = fresh();
+
+  const receipt = await receiveRound(widgetExport({ project }), from, reviewer, noPulls);
+
+  expect((await roundExport(receipt!.id))?.feedback.prompt).toContain(
+    "<project_brief>\nNo project brief is included with this round.\n</project_brief>",
+  );
+});
+
 it("adds an image that arrives after its comment, from the reviewer who sent the round", async () => {
   const { project, from } = fresh();
   const sent = widgetExport({ project, comments: ["With an image.", "Without one."] });

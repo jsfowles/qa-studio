@@ -219,7 +219,7 @@ export class DraftStore {
       );
     }
     const { batch, ...header } = parsed.data;
-    const prompt = roundPrompt(batch.annotations);
+    const prompt = roundPrompt(parsed.data);
     const file = { ...header, prompt, batch };
     const text = JSON.stringify(file, null, 2);
     if (new TextEncoder().encode(text).byteLength > feedbackFileLimit) {

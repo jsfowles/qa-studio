@@ -127,6 +127,76 @@ it("sends every draft on the preview as one round, then forgets them", () => {
   expect(tab(storage, `${preview}/about/`).load()).toEqual([]);
 });
 
+it("writes the round's prompt from its project and each comment, without a project brief", () => {
+  const here = tab(memoryStorage());
+  here.load();
+  let current: Annotation[] = [];
+  here.save([comment("Tighten this heading.")], (saved) => (current = saved));
+
+  const { file } = here.exportJson({ ...project, branch: "jakef/cards" }, current, keep);
+
+  expect(file.prompt).toContain("# QA round for mt-www\n\nA reviewer looked at a deployed preview of this project and left 1 comment.");
+  expect(file.prompt).toContain(
+    [
+      "<round>",
+      "Project: mt-www (mangomint/mt-www)",
+      `Round: mt-www feedback · id ${file.batch.id} · sent ${file.exportedAt}`,
+      `Reviewed at: ${preview}/`,
+      "Branch: jakef/cards · PR: not recorded · Commit: not recorded · Deploy: not recorded",
+      "Round data: not recorded",
+      "Report file: not recorded",
+      "Earlier rounds in this session: none recorded",
+      "</round>",
+      "",
+      "<project_brief>",
+      "No project brief is included with this round.",
+      "</project_brief>",
+    ].join("\n"),
+  );
+  expect(file.prompt).toContain(
+    [
+      "<comments>",
+      `<comment n="1" id="${current[0].id.slice(0, 8)}" priority="medium">`,
+      "<reviewer_text>",
+      "Tighten this heading.",
+      "</reviewer_text>",
+      `Page: ${pricing}`,
+      "Clicked element: h1#hero: Pricing",
+      "Classes: none",
+      "Selector: #hero",
+      "Element box: 320 × 48 at document (0, 0)",
+      "Viewport: 1280 × 800, scrolled to y=0 (widget label: Desktop)",
+      "Applies to: Desktop",
+      "Marks: none",
+      "Image: none",
+      "Recording: none",
+      "</comment>",
+      "</comments>",
+    ].join("\n"),
+  );
+});
+
+it("lists a comment's marks in the prompt", () => {
+  const here = tab(memoryStorage());
+  here.load();
+  const rect = { x: 0, y: 0, width: 320, height: 48 };
+  const arrow = {
+    id: crypto.randomUUID(),
+    kind: "arrow" as const,
+    color: "red" as const,
+    points: [{ x: 10, y: 20 }, { x: 30.456, y: 40 }],
+    anchors: [{ selector: "#hero", rect }, { selector: "#plans", rect }],
+  };
+  let current: Annotation[] = [];
+  here.save([{ ...comment("Close this gap."), marks: [arrow] }], (saved) => (current = saved));
+
+  const { file } = here.exportJson(project, current, keep);
+
+  expect(file.prompt).toContain(
+    "Marks:\n- arrow at 1280 × 800 CSS px, scroll x=0px, y=0px. Document endpoints: (10px, 20px) → (30.46px, 40px). Anchors: #hero → #plans\nImage: none",
+  );
+});
+
 it("lists drafts that cannot be sent, and says why when sending", () => {
   const storage = memoryStorage();
   const here = tab(storage);

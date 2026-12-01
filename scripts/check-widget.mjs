@@ -414,7 +414,7 @@ try {
       expect(item.marks.map((m) => m.kind)).toEqual(["arrow", "line", "rectangle"]);
       const [start, end] = item.marks.find((mark) => mark.kind === "rectangle").points;
       expect([Math.abs(end.x - start.x), Math.abs(end.y - start.y)]).toEqual([60, 45]);
-      expect(file.prompt).toContain("Markup: rectangle");
+      expect(file.prompt).toContain("- rectangle at ");
       expect(item.marks.every((m) => m.anchors?.length)).toBe(true);
       const restored = file.batch.annotations.find(
         (a) => a.comment === "Adjust the second card."
@@ -427,7 +427,7 @@ try {
         }
       }
       expect(restored.marks).toEqual([]);
-      expect(file.prompt).not.toContain("Markup: measure");
+      expect(file.prompt).not.toContain("- measure at ");
       await panel
         .getByRole("button", { name: /^Edit comment \d+$/ })
         .first()
@@ -538,7 +538,7 @@ try {
       expect(firstExport.batch.annotations).toHaveLength(2);
       await expect(rail.getByRole("button", { name: "Copy JSON", exact: true })).toHaveCount(0);
       await expect(drafts.getByRole("textbox", { name: "JSON", exact: true })).toHaveCount(0);
-      expect(firstExport.prompt).toContain("## Comments");
+      expect(firstExport.prompt).toContain("<comments>");
       expect(firstExport.prompt).toContain(firstExport.batch.annotations[0].comment);
       expect(firstExport.prompt).toContain(firstExport.batch.annotations[0].capture.selector);
       await expect(drafts.getByRole("status")).toHaveText("JSON copied.");
