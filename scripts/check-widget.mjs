@@ -46,7 +46,7 @@ const server = createServer(async (req, res) => {
   res.end(js ? bundle : pathname.startsWith("/project/") ? projectHtml : html);
 });
 await new Promise((done) => server.listen(0, "127.0.0.1", done));
-const url = `http://127.0.0.1:${server.address().port}/prototype/`;
+const url = `http://127.0.0.1:${server.address().port}/sandbox/`;
 const results = [];
 const points = (value) => value.split(" ").map((p) => p.split(",").map(Number));
 try {
