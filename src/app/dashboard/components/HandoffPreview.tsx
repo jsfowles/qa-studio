@@ -1,9 +1,9 @@
 "use client";
 import { Check, ChevronRight, Copy, Eye, Image as ImageIcon, X } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import type { ScreenshotInfo } from "../../server/dashboard";
-import { handoffPreview } from "./actions";
-import { splitComment } from "./format";
+import type { ScreenshotInfo } from "@/server/dashboard";
+import { handoffPreview } from "@/app/dashboard/actions";
+import { splitComment } from "@/app/dashboard/format";
 import s from "./HandoffPreview.module.scss";
 
 type Kind = "Prompt" | "JSON";

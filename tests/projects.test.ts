@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { isProjectPreview, ticketUrl } from "../src/server/projects";
+import { isProjectPreview, ticketUrl } from "@/server/projects";
 
 const mtWww = "mangomint/mt-www";
 

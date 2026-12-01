@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { feedbackSchema } from "../widget/model.ts";
+import { feedbackSchema } from "@/widget/model.ts";
 import { database } from "./database";
 import { githubDetails, pullForBranch } from "./dashboard";
 import type { Reviewer } from "./preview-access";

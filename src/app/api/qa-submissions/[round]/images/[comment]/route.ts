@@ -1,5 +1,5 @@
-import { previewRequest, verifyGrant } from "../../../../../../server/preview-access";
-import { attachImage, imageLimit, imageTypes } from "../../../../../../server/round-intake";
+import { previewRequest, verifyGrant } from "@/server/preview-access";
+import { attachImage, imageLimit, imageTypes } from "@/server/round-intake";
 
 type Context = { params: Promise<{ round: string; comment: string }> };
 const refused = () => new Response(null, { status: 403 });

@@ -1,4 +1,4 @@
-import type { Mark, Point } from "../model";
+import type { Mark, Point } from "@/widget/model";
 
 const colors = { red: "#cf3b48", amber: "#b77710", blue: "#4763dc" };
 

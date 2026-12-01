@@ -1,10 +1,10 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { POST as sendRound } from "../src/app/api/qa-submissions/route";
-import { PUT as sendImage } from "../src/app/api/qa-submissions/[round]/images/[comment]/route";
-import { listRounds, roundComments, roundExport } from "../src/server/dashboard";
-import { exchangeCode, issueCode } from "../src/server/preview-access";
-import { attachImage, receiveRound } from "../src/server/round-intake";
+import { POST as sendRound } from "@/app/api/qa-submissions/route";
+import { PUT as sendImage } from "@/app/api/qa-submissions/[round]/images/[comment]/route";
+import { listRounds, roundComments, roundExport } from "@/server/dashboard";
+import { exchangeCode, issueCode } from "@/server/preview-access";
+import { attachImage, receiveRound } from "@/server/round-intake";
 import { pngImage, preview, widgetExport } from "./support/export";
 import { startTestDatabase } from "./support/postgres";
 
@@ -28,7 +28,7 @@ afterAll(() => stop());
 
 it("applies each migration once", async () => {
   const { migrate } = await import("../scripts/setup-storage.mjs");
-  const { database } = await import("../src/server/database");
+  const { database } = await import("@/server/database");
   expect(await migrate(database())).toEqual([]);
   expect((await database()`SELECT name FROM qa_migrations ORDER BY name`).map((row) => row.name)).toEqual([
     "001-rounds-and-sessions.sql",
@@ -106,7 +106,7 @@ it("adds an image that arrives after its comment, from the reviewer who sent the
   expect((await roundComments(receipt!.id)).map((comment) => comment.image)).toEqual([true, false]);
   expect((await roundExport(receipt!.id))?.feedback.batch.annotations[0].screenshot).toBe(pngImage);
 
-  const { database } = await import("../src/server/database");
+  const { database } = await import("@/server/database");
   await database()`UPDATE qa_rounds SET handed_at=now() WHERE id=${receipt!.id}`;
   await attachImage(target, reviewer, { type: "image/jpeg", bytes: Buffer.from("sent after hand-off") });
   expect((await roundExport(receipt!.id))?.feedback.batch.annotations[0].screenshot).toBe(pngImage);

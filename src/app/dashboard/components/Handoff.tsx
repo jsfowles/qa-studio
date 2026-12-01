@@ -1,7 +1,7 @@
 "use client";
 import { Check, Clipboard } from "lucide-react";
 import { useState } from "react";
-import { handoffText, markHandedOff } from "./actions";
+import { handoffText, markHandedOff } from "@/app/dashboard/actions";
 import { HandoffPreview } from "./HandoffPreview";
 import s from "./Handoff.module.scss";
 

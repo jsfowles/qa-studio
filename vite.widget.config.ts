@@ -3,6 +3,7 @@ import react from "@vitejs/plugin-react";
 
 export default defineConfig({
   plugins: [react()],
+  resolve: { tsconfigPaths: true },
   define: { "process.env.NODE_ENV": JSON.stringify("production") },
   build: {
     copyPublicDir: false,

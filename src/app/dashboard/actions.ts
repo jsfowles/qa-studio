@@ -1,9 +1,9 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { hasSession } from "../../server/auth";
-import { database } from "../../server/database";
+import { hasSession } from "@/server/auth";
+import { database } from "@/server/database";
 import { handoffInstructions } from "./format";
-import { roundExport, roundPreview, removeFromDashboard, type Removal } from "../../server/dashboard";
+import { roundExport, roundPreview, removeFromDashboard, type Removal } from "@/server/dashboard";
 
 export const handoffText = async (id: string, kind: "JSON" | "Prompt") => {
   if (!(await hasSession())) throw new Error("Sign in to copy a round.");

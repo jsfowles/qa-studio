@@ -1,4 +1,4 @@
-import { exchangeCode, isCode, previewRequest, verifyGrant } from "../../../../server/preview-access";
+import { exchangeCode, isCode, previewRequest, verifyGrant } from "@/server/preview-access";
 
 const refused = () => new Response(null, { status: 403 });
 

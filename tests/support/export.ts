@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { defaultBreakpoints, type FeedbackFile } from "../../src/widget/model";
+import { defaultBreakpoints, type FeedbackFile } from "@/widget/model";
 
 export const preview = "https://deploy-preview-1544--mangomint-www.netlify.app";
 export const pngImage = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";

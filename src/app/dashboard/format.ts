@@ -1,4 +1,4 @@
-import type { Round } from "../../server/dashboard";
+import type { Round } from "@/server/dashboard";
 export const day = (value: string) =>
   new Intl.DateTimeFormat("en-US", {
     month: "short",

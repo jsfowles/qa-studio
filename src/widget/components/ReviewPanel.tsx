@@ -2,9 +2,9 @@ import styles from "./ReviewPanel.module.scss";
 import sharedStyles from "./Widget.module.scss";
 import type { ReactNode } from "react";
 import { CircleCheck, Copy, MousePointer2, Pencil, Trash2 } from "lucide-react";
-import { captureLabel } from "../capture";
+import { captureLabel } from "@/widget/capture";
 import { CommentEditor, type CommentEditorProps } from "./CommentEditor";
-import { priorityNames, targetLabel, type Annotation } from "../model";
+import { priorityNames, targetLabel, type Annotation } from "@/widget/model";
 
 type ReviewPanelProps = {
   dockedList: boolean;

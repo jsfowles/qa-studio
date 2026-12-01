@@ -1,6 +1,6 @@
-import { getAuthConfig } from "../../../server/auth";
-import { isCode } from "../../../server/preview-access";
-import { isProjectPreview } from "../../../server/projects";
+import { getAuthConfig } from "@/server/auth";
+import { isCode } from "@/server/preview-access";
+import { isProjectPreview } from "@/server/projects";
 import SignIn from "./SignIn";
 import styles from "./SignIn.module.scss";
 

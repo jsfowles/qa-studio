@@ -18,7 +18,7 @@ import {
   type DrawingTool,
   type Point,
   type Project,
-} from "../model";
+} from "@/widget/model";
 import {
   capturePageUrl,
   captureTarget,
@@ -26,16 +26,16 @@ import {
   resolve,
   snapshotImage,
   visible,
-} from "../capture";
+} from "@/widget/capture";
 import { PageOverlay, usePageView } from "./PageOverlay";
 import { ReviewPanel } from "./ReviewPanel";
 import { closeMoreTools, ReviewToolbar, toolbarShortcut, usePopoverRef, useToolbarShortcuts } from "./ReviewToolbar";
 import { attachmentsMenu } from "./CommentEditor";
-import { useDrawing } from "../useDrawing";
-import { useElementPicker } from "../useElementPicker";
-import { copyJson, useDrafts } from "../drafts";
-import type { ProjectConnection } from "../project-connection";
-import { cancelReturnsToEditor, reviewFlow, startFlow, type Tray } from "../review-flow";
+import { useDrawing } from "@/widget/useDrawing";
+import { useElementPicker } from "@/widget/useElementPicker";
+import { copyJson, useDrafts } from "@/widget/drafts";
+import type { ProjectConnection } from "@/widget/project-connection";
+import { cancelReturnsToEditor, reviewFlow, startFlow, type Tray } from "@/widget/review-flow";
 
 export type WidgetConfig = {
   /** Set when the script tag names a project. Without it the widget only copies JSON. */

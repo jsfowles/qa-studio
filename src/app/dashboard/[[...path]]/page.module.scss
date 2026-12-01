@@ -1,4 +1,4 @@
-@use "../../styles/tokens";
+@use "../../../styles/tokens";
 .dashboard {
   min-height: 100vh;
   @include tokens.page-backdrop(var(--qa-page));

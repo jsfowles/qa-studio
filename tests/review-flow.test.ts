@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import type { Mark } from "../src/widget/model";
-import { cancelReturnsToEditor, reviewFlow, startFlow, type ReviewAction, type ReviewFlow } from "../src/widget/review-flow";
+import type { Mark } from "@/widget/model";
+import { cancelReturnsToEditor, reviewFlow, startFlow, type ReviewAction, type ReviewFlow } from "@/widget/review-flow";
 import { widgetExport } from "./support/export";
 
 const [draft] = widgetExport({ comments: ["Tighten this heading."] }).batch.annotations;

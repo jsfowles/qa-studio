@@ -1,4 +1,4 @@
-import { getAuthConfig, startSession, verifyGoogle } from "../../../../server/auth";
+import { getAuthConfig, startSession, verifyGoogle } from "@/server/auth";
 
 export const POST = async (request: Request) => {
   const config = getAuthConfig();

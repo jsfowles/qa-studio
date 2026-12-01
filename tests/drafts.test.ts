@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import { DraftStore } from "../src/widget/drafts";
-import { defaultBreakpoints, type Annotation, type Project } from "../src/widget/model";
+import { DraftStore } from "@/widget/drafts";
+import { defaultBreakpoints, type Annotation, type Project } from "@/widget/model";
 import { preview, widgetExport } from "./support/export";
 import { memoryStorage } from "./support/storage";
 

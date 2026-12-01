@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { pinPosition } from "../src/widget/capture";
+import { pinPosition } from "@/widget/capture";
 
 const rect = { x: 100, y: 50, width: 200, height: 100 };
 const viewport = { width: 320, height: 240 };

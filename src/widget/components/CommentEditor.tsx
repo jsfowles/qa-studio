@@ -2,9 +2,9 @@ import styles from "./CommentEditor.module.scss";
 import sharedStyles from "./Widget.module.scss";
 import { Fragment, type Ref } from "react";
 import { ArrowUpRight, Minus, Monitor, Paperclip, RectangleHorizontal, Smartphone, Tablet, Undo2 } from "lucide-react";
-import { captureLabel, placeCapturedMark } from "../capture";
+import { captureLabel, placeCapturedMark } from "@/widget/capture";
 import { MarkShape } from "./Marks";
-import { priorityNames, targetsOf, type Annotation, type Breakpoint, type DrawingTool } from "../model";
+import { priorityNames, targetsOf, type Annotation, type Breakpoint, type DrawingTool } from "@/widget/model";
 
 const devices = [
   { id: "mobile", label: "Mobile", Icon: Smartphone },

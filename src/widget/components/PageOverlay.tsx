@@ -1,11 +1,11 @@
 import overlayStyles from "./PageOverlay.module.scss";
 import styles from "./Widget.module.scss";
 import { useCallback, useEffect, useRef, useState, type PointerEventHandler } from "react";
-import { pinPosition, placeMark, resolve, short, visible } from "../capture";
+import { pinPosition, placeMark, resolve, short, visible } from "@/widget/capture";
 import { MarkShape } from "./Marks";
-import { appliesAt, priorityNames, type Annotation, type Breakpoint, type DrawingTool, type Mark } from "../model";
+import { appliesAt, priorityNames, type Annotation, type Breakpoint, type DrawingTool, type Mark } from "@/widget/model";
 
-import type { ReviewMode } from "../review-flow";
+import type { ReviewMode } from "@/widget/review-flow";
 
 const pageView = () => ({
   width: innerWidth,

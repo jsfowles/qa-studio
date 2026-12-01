@@ -2,13 +2,13 @@ import { createHash, randomBytes } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ sessionUser: vi.fn() }));
-vi.mock("../src/server/auth", async (original) => ({
-  ...(await original<typeof import("../src/server/auth")>()),
+vi.mock("@/server/auth", async (original) => ({
+  ...(await original<typeof import("@/server/auth")>()),
   sessionUser: mocks.sessionUser,
 }));
 
-import * as access from "../src/app/api/qa-submissions/access/route";
-import { POST as requestCode } from "../src/app/widget/sign-in/code/route";
+import * as access from "@/app/api/qa-submissions/access/route";
+import { POST as requestCode } from "@/app/widget/sign-in/code/route";
 import { startTestDatabase } from "./support/postgres";
 
 const studio = "https://qa.example";

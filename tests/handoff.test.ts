@@ -5,11 +5,11 @@ const mocks = vi.hoisted(() => ({
   refresh: vi.fn(),
   round: vi.fn(),
 }));
-vi.mock("../src/server/auth", () => ({ hasSession: mocks.session }));
-vi.mock("../src/server/database", () => ({ database: () => mocks.query }));
-vi.mock("../src/server/dashboard", () => ({ roundExport: mocks.round }));
+vi.mock("@/server/auth", () => ({ hasSession: mocks.session }));
+vi.mock("@/server/database", () => ({ database: () => mocks.query }));
+vi.mock("@/server/dashboard", () => ({ roundExport: mocks.round }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.refresh }));
-import { handoffText, markHandedOff } from "../src/app/dashboard/actions";
+import { handoffText, markHandedOff } from "@/app/dashboard/actions";
 beforeEach(() => vi.clearAllMocks());
 it("requires sign-in before changing a round", async () => {
   mocks.session.mockResolvedValue(false);

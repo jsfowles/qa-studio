@@ -1,8 +1,8 @@
 import { expect, it, vi } from "vitest";
-import { handoffInstructions, projectPath, resolveDashboardPath, splitComment } from "../src/app/dashboard/format";
-import { database } from "../src/server/database";
-import { githubDetails, pullForBranch, roundExport } from "../src/server/dashboard";
-import { receiveRound, sessionKey } from "../src/server/round-intake";
+import { handoffInstructions, projectPath, resolveDashboardPath, splitComment } from "@/app/dashboard/format";
+import { database } from "@/server/database";
+import { githubDetails, pullForBranch, roundExport } from "@/server/dashboard";
+import { receiveRound, sessionKey } from "@/server/round-intake";
 
 it("keeps single-sentence comments intact and splits longer feedback", () => {
   expect(splitComment("Make this blue. Use the link color.")).toEqual({
@@ -97,7 +97,7 @@ it.skipIf(process.env.QA_VERIFY_REMOVAL !== "1")(
     const db = database();
     const project = "removal-test-" + crypto.randomUUID();
     const other = project + "-other";
-    const { removeFromDashboard } = await import("../src/server/dashboard");
+    const { removeFromDashboard } = await import("@/server/dashboard");
     const ids = await db.begin(async tx => {
       const result: string[] = [];
       for (const owner of [project, other]) {

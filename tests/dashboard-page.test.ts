@@ -1,10 +1,10 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import type { Round } from "../src/server/dashboard";
+import type { Round } from "@/server/dashboard";
 
 const mocks = vi.hoisted(() => ({ sessionUser: vi.fn(), listProjects: vi.fn(), listRounds: vi.fn(), roundComments: vi.fn() }));
-vi.mock("../src/server/auth", () => ({ sessionUser: mocks.sessionUser }));
-vi.mock("../src/server/dashboard", async (original) => ({
-  ...(await original<typeof import("../src/server/dashboard")>()),
+vi.mock("@/server/auth", () => ({ sessionUser: mocks.sessionUser }));
+vi.mock("@/server/dashboard", async (original) => ({
+  ...(await original<typeof import("@/server/dashboard")>()),
   listProjects: mocks.listProjects,
   listRounds: mocks.listRounds,
   roundComments: mocks.roundComments,
@@ -21,7 +21,7 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-import Dashboard from "../src/app/dashboard/[[...path]]/page";
+import Dashboard from "@/app/dashboard/[[...path]]/page";
 
 const project = "mangomint/mt-www";
 const round: Round = {
@@ -31,6 +31,7 @@ const round: Round = {
   ref: "1544",
   session: "GROW-130",
   branch: "jakef/grow-130-cards",
+  preview: "https://deploy-preview-1544--mangomint-www.netlify.app/",
   created: "2026-11-30 12:00:00+00",
   handed: false,
   reviewer: "Sam Reviewer",
@@ -38,7 +39,6 @@ const round: Round = {
   count: 1,
   pr_title: "Add comparison cards",
   merged: null,
-  open: [{ priority: "medium", comment: "Make this heading larger." }],
 };
 const open = (path: string[], search: Record<string, string> = {}) =>
   Dashboard({ params: Promise.resolve({ path }), searchParams: Promise.resolve(search) } as Parameters<typeof Dashboard>[0]);

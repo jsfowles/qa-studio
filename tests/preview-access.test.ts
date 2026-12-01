@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { exchangeCode, issueCode, verifyGrant } from "../src/server/preview-access";
+import { exchangeCode, issueCode, verifyGrant } from "@/server/preview-access";
 import { startTestDatabase } from "./support/postgres";
 
 const project = "mangomint/mt-www";

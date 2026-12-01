@@ -26,12 +26,16 @@
     ],
     "isolatedModules": true,
     "incremental": true,
-    "allowJs": true
+    "allowJs": true,
+    "paths": {
+      "@/*": ["./src/*"]
+    }
   },
   "include": [
     "src",
     "tests",
     "vite.widget.config.ts",
+    "vitest.config.ts",
     "next-env.d.ts",
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts"

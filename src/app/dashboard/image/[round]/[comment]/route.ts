@@ -1,5 +1,5 @@
-import { hasSession } from "../../../../../server/auth";
-import { database } from "../../../../../server/database";
+import { hasSession } from "@/server/auth";
+import { database } from "@/server/database";
 export const GET = async (
   _request: Request,
   { params }: { params: Promise<{ round: string; comment: string }> }

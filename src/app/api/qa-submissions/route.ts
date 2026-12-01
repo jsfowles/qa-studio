@@ -1,6 +1,6 @@
-import { previewRequest, verifyGrant } from "../../../server/preview-access";
-import { receiveRound } from "../../../server/round-intake";
-import { roundRequestLimit } from "../../../widget/model";
+import { previewRequest, verifyGrant } from "@/server/preview-access";
+import { receiveRound } from "@/server/round-intake";
+import { roundRequestLimit } from "@/widget/model";
 
 const refused = () => Response.json({ error: "This preview isn’t connected to that project." }, { status: 403 });
 

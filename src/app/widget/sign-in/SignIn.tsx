@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import GoogleSignIn from "../../sign-in/GoogleSignIn";
+import GoogleSignIn from "@/app/sign-in/GoogleSignIn";
 
 type Props = { project: string; target: string; challenge: string; clientId: string; domain: string };
 

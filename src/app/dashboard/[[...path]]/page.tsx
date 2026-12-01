@@ -3,7 +3,7 @@ import Link from "next/link";
 import type { Viewport } from "next";
 import { notFound, redirect } from "next/navigation";
 import { ChevronRight, ArrowUpRight } from "lucide-react";
-import { sessionUser } from "../../../server/auth";
+import { sessionUser } from "@/server/auth";
 import {
   listProjects,
   isRepository,
@@ -12,10 +12,10 @@ import {
   refreshReview,
   roundComments,
   type Round,
-} from "../../../server/dashboard";
-import { ticketUrl } from "../../../server/projects";
-import { captureLabel } from "../../../widget/capture";
-import { targetLabel } from "../../../widget/model";
+} from "@/server/dashboard";
+import { ticketUrl } from "@/server/projects";
+import { captureLabel } from "@/widget/capture";
+import { targetLabel } from "@/widget/model";
 import {
   branchPullsUrl,
   day,
@@ -29,12 +29,10 @@ import {
   sessionLabel,
   sessionTitle,
   splitComment,
-} from "../format";
-import { RemoveItem } from "../RemoveItem";
-import { Install } from "../Install";
-import { Handoff } from "../Handoff";
-import { OpenComments } from "../OpenComments";
-import s from "../Dashboard.module.scss";
+} from "@/app/dashboard/format";
+import { RemoveItem } from "@/app/dashboard/components/RemoveItem";
+import { Handoff } from "@/app/dashboard/components/Handoff";
+import s from "./page.module.scss";
 
 export const dynamic = "force-dynamic";
 export const viewport: Viewport = { colorScheme: "light dark" };
@@ -83,6 +81,7 @@ const Dashboard = async ({ params, searchParams }: Props) => {
   const branch = group.find((r) => r.branch)?.branch;
   const ticket =
     active && sessionKind(active.session) === "ticket" ? ticketUrl(active.project, active.session) : undefined;
+  const preview = active?.preview && /^https?:\/\//.test(active.preview) ? active.preview : undefined;
   if (active)
     after(() =>
       Promise.all([
@@ -146,8 +145,14 @@ const Dashboard = async ({ params, searchParams }: Props) => {
                 label={`the ${sessionLabel(active)} session`}
                 destination={projectPath(active.project)}
               />
-              {(ticket || prs.length > 0 || (branch && isRepository(active.project))) && (
+              {(preview || ticket || prs.length > 0 || (branch && isRepository(active.project))) && (
                 <div className={s.tags}>
+                  {preview && (
+                    <a className={s.tag} href={preview} title={preview}>
+                      <strong>Preview</strong>
+                      <ArrowUpRight />
+                    </a>
+                  )}
                   {ticket && (
                     <a className={s.tag} href={ticket}>
                       <strong>{active.session}</strong> Linear
@@ -272,7 +277,6 @@ const Dashboard = async ({ params, searchParams }: Props) => {
                 .map((p) => {
                   const rows = rounds.filter((r) => r.project === p.id),
                     waiting = rows.filter((r) => !r.handed),
-                    open = rows.flatMap((r) => r.open),
                     sessions = bySession(rows);
                   const metrics = (
                     <div className={s.metrics}>
@@ -305,7 +309,6 @@ const Dashboard = async ({ params, searchParams }: Props) => {
                             />
                             {rows.length > 0 && metrics}
                           </div>
-                          {rows.length > 0 && <OpenComments items={open} />}
                         </div>
                       ) : (
                         <Link className={s.tile} href={projectPath(p.id)}>
@@ -313,10 +316,8 @@ const Dashboard = async ({ params, searchParams }: Props) => {
                             <span className={s.tileTitle}>{shortName(p.id)}</span>
                             {metrics}
                           </span>
-                          {rows.length > 0 && <OpenComments items={open} />}
                         </Link>
                       )}
-                      {project && !rows.length && <Install project={project} />}
                       <div className={project ? s.projectRows : undefined}>
                         {sessions.map((group) => {
                           const latest = group[0],

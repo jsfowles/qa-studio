@@ -2,7 +2,7 @@ import { createServer, type AddressInfo } from "node:net";
 import { PGlite } from "@electric-sql/pglite";
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
 import { migrate } from "../../scripts/setup-storage.mjs";
-import { database } from "../../src/server/database";
+import { database } from "@/server/database";
 
 const freePort = () =>
   new Promise<number>((resolve) => {

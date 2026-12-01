@@ -1,8 +1,7 @@
 import { database } from "./database";
-import { roundPrompt } from "../widget/hand-off-prompt";
-import type { Annotation, FeedbackFile } from "../widget/model";
+import { roundPrompt } from "@/widget/hand-off-prompt";
+import type { Annotation, FeedbackFile } from "@/widget/model";
 
-export type Priority = Annotation["priority"];
 
 export type Round = {
   id: string;
@@ -11,6 +10,8 @@ export type Round = {
   ref: string;
   session: string;
   branch: string | null;
+  /** The preview page the round was sent from. */
+  preview: string | null;
   created: string;
   handed: boolean;
   reviewer: string | null;
@@ -18,18 +19,15 @@ export type Round = {
   count: number;
   pr_title: string | null;
   merged: string | null;
-  open: { priority: Priority; comment: string }[];
 };
 export const listProjects = () =>
   database()<{ id: string }[]>`SELECT id FROM qa_projects ORDER BY id`;
 export const listRounds = (project?: string) => database()<Round[]>`
-  SELECT r.id,r.number,r.project,r.ref,r.session,r.export->'project'->>'branch' AS branch,r.created_at::text AS created,r.handed_at IS NOT NULL AS handed,
+  SELECT r.id,r.number,r.project,r.ref,r.session,r.export->'project'->>'branch' AS branch,r.export->'project'->>'previewUrl' AS preview,r.created_at::text AS created,r.handed_at IS NOT NULL AS handed,
     coalesce(r.reviewer_name,r.reviewer_email) AS reviewer,r.export->'batch'->>'title' AS title,
     (SELECT count(*)::int FROM qa_comments c WHERE c.round_id=r.id) AS count,
-    p.title AS pr_title,p.merged_at::text AS merged,
-    CASE WHEN r.handed_at IS NULL THEN (SELECT coalesce(jsonb_agg(jsonb_build_object('priority',c.annotation->'priority',
-      'comment',left(c.annotation->>'comment',240)) ORDER BY c.position),'[]') FROM qa_comments c WHERE c.round_id=r.id)
-      ELSE '[]' END AS open FROM qa_rounds r JOIN qa_reviews p USING(project,ref)
+    p.title AS pr_title,p.merged_at::text AS merged
+    FROM qa_rounds r JOIN qa_reviews p USING(project,ref)
     WHERE (${project ?? null}::text IS NULL OR r.project=${
   project ?? null
 }) ORDER BY r.created_at DESC,r.number DESC`;
