@@ -176,103 +176,104 @@ const Dashboard = async ({ params, searchParams }: Props) => {
               )}
             </div>
             <div className={s.columns}>
-              <div className={s.rounds}>
-                {group.map((r) => {
-                  const open = r.id === active.id;
-                  const head = (
-                    <>
+              <div className={s.side}>
+                <nav className={s.roundNav} aria-label="Rounds">
+                  {group.map((r) => (
+                    <Link
+                      key={r.id}
+                      className={s.roundLink}
+                      href={roundPath(r, group[0])}
+                      aria-current={r.id === active.id ? "page" : undefined}
+                    >
                       <span className={r.handed ? s.hollow : s.dot} />
-                      <strong>Round {r.number}</strong>
-                      <span className={s.muted}>
-                        {[r.title, r.ref !== "none" && "#" + r.ref, !open && plural(r.count, "comment")]
-                          .filter(Boolean)
-                          .join(" · ")}
+                      <span className={s.roundText}>
+                        <strong>Round {r.number}</strong>
+                        <small>
+                          {plural(r.count, "comment")} · <Byline round={r} />
+                        </small>
                       </span>
-                      {open && !r.handed && <span className={s.pill}>To review</span>}
-                      <span className={s.byline}>
-                        <Byline round={r} />
-                      </span>
-                      {!open && <ChevronRight />}
-                    </>
-                  );
-                  return open ? (
-                    <section key={r.id} className={s.opened}>
-                      <div className={s.roundHead}>
-                        {head}
-                        <RemoveItem
-                          target={{ kind: "round", project: r.project, session: r.session, id: r.id }}
-                          label={`Round ${r.number}`}
-                          destination={group.length > 1 ? roundPath(group[0], group[0]) : "/dashboard"}
-                        />
-                      </div>
-                      {comments.map((item, i) => {
-                        const { title, body } = splitComment(item.comment);
-                        const image = "/dashboard/image/" + r.id + "/" + item.id;
-                        return (
-                          <article key={item.id} className={s.comment} data-priority={item.priority}>
-                            <span className={s.number}>{i + 1}</span>
-                            <div className={s.commentBody}>
-                              <div className={s.copy}>
-                                <h3>{title}</h3>
-                                {body && <p>{body}</p>}
-                                <p className={s.meta}>
-                                  <span className={s.priority}>
-                                    <i />
-                                    {item.priority[0].toUpperCase() + item.priority.slice(1)}
-                                  </span>
-                                  <span>{captureLabel(item)}</span>
-                                  <span>
-                                    {targetLabel(item)} {item.capture.viewport.width}
-                                  </span>
-                                  <a className={s.pageLink} href={item.capture.url}>
-                                    {item.capture.path}
-                                  </a>
-                                  {item.video && (
-                                    <a className={s.pageLink} href={item.video}>
-                                      Recording
-                                    </a>
-                                  )}
-                                </p>
-                              </div>
-                              {item.image && (
-                                <a className={s.thumb} href={image}>
-                                  <img src={image} alt="Submitted screenshot" />
-                                </a>
-                              )}
-                            </div>
-                          </article>
-                        );
-                      })}
-                    </section>
-                  ) : (
-                    <Link className={s.closed} key={r.id} href={roundPath(r, group[0])}>
-                      {head}
                     </Link>
+                  ))}
+                </nav>
+                <Handoff
+                  key={active.id}
+                  id={active.id}
+                  number={active.number}
+                  handed={active.handed}
+                  count={active.count}
+                  priorities={comments.map((c) => c.priority)}
+                  meta={
+                    <>
+                      {[
+                        shortName(active.project),
+                        sessionKind(active.session) !== "branch" && sessionLabel(active),
+                        sessionKind(active.session) === "ticket" && active.ref !== "none" && "from #" + active.ref,
+                        plural(active.count, "comment"),
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                      {" · "}
+                      <Byline round={active} />
+                    </>
+                  }
+                />
+              </div>
+              <section className={s.opened}>
+                <div className={s.roundHead}>
+                  <span className={active.handed ? s.hollow : s.dot} />
+                  <strong>Round {active.number}</strong>
+                  <span className={s.muted}>
+                    {[active.title, active.ref !== "none" && "#" + active.ref].filter(Boolean).join(" · ")}
+                  </span>
+                  {!active.handed && <span className={s.pill}>To review</span>}
+                  <span className={s.byline}>
+                    <Byline round={active} />
+                  </span>
+                  <RemoveItem
+                    target={{ kind: "round", project: active.project, session: active.session, id: active.id }}
+                    label={`Round ${active.number}`}
+                    destination={group.length > 1 ? roundPath(group[0], group[0]) : "/dashboard"}
+                  />
+                </div>
+                {comments.map((item, i) => {
+                  const { title, body } = splitComment(item.comment);
+                  const image = "/dashboard/image/" + active.id + "/" + item.id;
+                  return (
+                    <article key={item.id} className={s.comment} data-priority={item.priority}>
+                      <span className={s.number}>{i + 1}</span>
+                      <div className={s.commentBody}>
+                        <div className={s.copy}>
+                          <h3>{title}</h3>
+                          {body && <p>{body}</p>}
+                          <p className={s.meta}>
+                            <span className={s.priority}>
+                              <i />
+                              {item.priority[0].toUpperCase() + item.priority.slice(1)}
+                            </span>
+                            <span>{captureLabel(item)}</span>
+                            <span>
+                              {targetLabel(item)} {item.capture.viewport.width}
+                            </span>
+                            <a className={s.pageLink} href={item.capture.url}>
+                              {item.capture.path}
+                            </a>
+                            {item.video && (
+                              <a className={s.pageLink} href={item.video}>
+                                Recording
+                              </a>
+                            )}
+                          </p>
+                        </div>
+                        {item.image && (
+                          <a className={s.thumb} href={image}>
+                            <img src={image} alt="Submitted screenshot" />
+                          </a>
+                        )}
+                      </div>
+                    </article>
                   );
                 })}
-              </div>
-              <Handoff
-                key={active.id}
-                id={active.id}
-                number={active.number}
-                handed={active.handed}
-                count={active.count}
-                priorities={comments.map((c) => c.priority)}
-                meta={
-                  <>
-                    {[
-                      shortName(active.project),
-                      sessionKind(active.session) !== "branch" && sessionLabel(active),
-                      sessionKind(active.session) === "ticket" && active.ref !== "none" && "from #" + active.ref,
-                      plural(active.count, "comment"),
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                    {" · "}
-                    <Byline round={active} />
-                  </>
-                }
-              />
+              </section>
             </div>
           </>
         ) : (

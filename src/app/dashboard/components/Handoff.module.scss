@@ -1,9 +1,5 @@
 @use "../../../styles/tokens";
 .panel {
-  flex: 1 1 248px;
-  max-width: 304px;
-  position: sticky;
-  top: 96px;
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -87,11 +83,6 @@
   box-shadow: none;
   cursor: default;
   opacity: var(--qa-disabled);
-}
-@media (max-width: 760px) {
-  .panel {
-    position: static;
-  }
 }
 .header .success {
   color: var(--qa-ok);
