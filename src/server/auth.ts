@@ -56,6 +56,8 @@ export const startSession = async (user: { subject: string; email: string; name:
   });
 };
 
+export const endSession = async () => (await cookies()).delete(cookieName);
+
 /** The signed-in reviewer, for the dashboard and for granting a preview. */
 export const sessionUser = async () => {
   const config = getAuthConfig();

@@ -2,8 +2,8 @@ import { after } from "next/server";
 import Link from "next/link";
 import type { Viewport } from "next";
 import { notFound, redirect } from "next/navigation";
-import { ChevronRight, ArrowUpRight } from "lucide-react";
-import { sessionUser } from "@/server/auth";
+import { ChevronRight, ArrowUpRight, LogOut } from "lucide-react";
+import { endSession, sessionUser } from "@/server/auth";
 import {
   listProjects,
   isRepository,
@@ -126,9 +126,22 @@ const Dashboard = async ({ params, searchParams }: Props) => {
               <strong>Projects</strong>
             )}
           </nav>
-          <span className={s.avatar} title={user.name || user.email || "Signed in"}>
-            {initials}
-          </span>
+          <form
+            className={s.account}
+            action={async () => {
+              "use server";
+              await endSession();
+              redirect("/sign-in");
+            }}
+          >
+            <button className={s.avatar} title={user.name || user.email || undefined} aria-label="Sign out">
+              {initials}
+              <span className={s.signOut}>
+                <LogOut aria-hidden="true" />
+                Sign out
+              </span>
+            </button>
+          </form>
         </header>
       </div>
       <main>

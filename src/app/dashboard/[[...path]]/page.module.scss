@@ -36,25 +36,60 @@
 
   &::before {
     content: "";
-    width: 24px;
-    height: 24px;
+    width: 18px;
+    height: 18px;
     background: var(--qa-select);
     mask: url("/icon.svg") center / contain no-repeat;
   }
 }
+.account {
+  margin: 0 0 0 auto;
+}
+// The initials open into a sign-out pill on hover or keyboard focus.
 .avatar {
-  margin-left: auto;
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 36px;
+  display: flex;
+  align-items: center;
   height: 36px;
+  min-width: 36px;
+  box-sizing: border-box;
+  padding: 0 11px;
+  border: 0;
   border-radius: 999px;
   background: var(--qa-fill);
   color: var(--qa-select);
-  font-size: 11px;
-  line-height: 16px;
-  font-weight: 600;
+  font: 600 11px/16px var(--qa-font);
+  cursor: pointer;
+  transition: background-color 150ms;
+
+  &:hover,
+  &:focus-visible {
+    background: color-mix(in srgb, var(--qa-danger) 16%, var(--qa-fill));
+  }
+}
+.signOut {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 0;
+  overflow: hidden;
+  opacity: 0;
+  white-space: nowrap;
+  transition: max-width 200ms ease-out, opacity 150ms, margin 200ms ease-out;
+
+  .avatar:hover &,
+  .avatar:focus-visible & {
+    max-width: 96px;
+    margin-left: 10px;
+    opacity: 1;
+    color: var(--qa-ink);
+  }
+  svg {
+    width: 14px;
+    height: 14px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
 }
 .dashboard main {
   max-width: 1120px;
@@ -320,11 +355,10 @@
   max-height: max(176px, 100dvh - 560px);
   overflow-y: auto;
   padding: 8px;
-  border: 1px solid var(--qa-rim);
   border-radius: 28px;
-  @include tokens.glass;
-  box-shadow: inset 0 1px 0 var(--qa-highlight),
-    0 20px 48px -20px color-mix(in srgb, var(--qa-shadow-ink) 30%, transparent);
+  background: var(--qa-surface);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--qa-shadow-ink) 5%, transparent),
+    0 20px 48px -20px color-mix(in srgb, var(--qa-shadow-ink) 25%, transparent);
 }
 .roundLink {
   display: flex;
