@@ -107,10 +107,11 @@ it("hands off a round with its project's brief and a day-long link to each image
   expect(round.feedback).not.toHaveProperty("prompt");
   expect(prompt).toContain("left 2 comments.");
   expect(prompt).toContain(`Round: mt-www feedback · id ${sent.batch.id} · sent ${sent.exportedAt}`);
-  expect(prompt).toContain("Branch: main · PR: not recorded");
-  expect(prompt).toContain("<project_brief>\nStack: Astro 7, GSAP, Lenis.");
+  expect(prompt).toMatch(/Reviewed at: \S+\nBranch: main\n<\/round>/);
+  expect(prompt).toContain("<project_brief>\nStack: Astro, GSAP, Lenis. Pages are in `src/pages`.");
   expect(prompt).not.toMatch(/Round data|jq/);
   expect(prompt).toContain("- An image line gives a link that works for a day.");
+  expect(prompt).toContain("- Run the checks in the brief once at the end. Do not commit or push.");
   expect(prompt).toContain("Image: none");
 
   const image = `https://qa.example/dashboard/image/${id}/${sent.batch.annotations[0].id}`;
@@ -144,6 +145,8 @@ it("leaves image instructions out of a round with no images, and says when a pro
 
   expect(prompt).toContain("<project_brief>\nNo project brief is included with this round.\n</project_brief>");
   expect(prompt).not.toMatch(/Round data|jq|image line gives a link|pass=/);
+  expect(prompt).toContain("\n</round>");
+  expect(prompt).not.toContain("not recorded");
 });
 
 it("adds an image that arrives after its comment, from the reviewer who sent the round", async () => {

@@ -142,17 +142,26 @@ it("writes the round's prompt from its project and each comment, without a proje
       "Project: mt-www (mangomint/mt-www)",
       `Round: mt-www feedback · id ${file.batch.id} · sent ${file.exportedAt}`,
       `Reviewed at: ${preview}/`,
-      "Branch: jakef/cards · PR: not recorded · Commit: not recorded · Deploy: not recorded",
-      "Round data: not recorded",
-      "Report file: not recorded",
-      "Earlier rounds in this session: none recorded",
+      "Branch: jakef/cards",
       "</round>",
       "",
       "<project_brief>",
       "No project brief is included with this round.",
       "</project_brief>",
+      "",
+      "- Each comment below has the reviewer's words and what they clicked.",
     ].join("\n"),
   );
+  expect(file.prompt).toContain("- The round data file is JSON and holds images as base64. Query it with `jq`.");
+  expect(file.prompt).toContain(
+    [
+      "- A nudge or move of N px means the element's rendered position changes by N. Check that the property you change gives the full movement.",
+      "- If a comment can be read two ways, pick one, and say which you picked and what the other was.",
+    ].join("\n"),
+  );
+  expect(file.prompt).toContain("(file path from the repository root, old value to new value)");
+  expect(file.prompt).toContain("- Run the repository's checks once at the end. Do not commit or push.");
+  expect(file.prompt.endsWith("</comment>\n</comments>")).toBe(true);
   expect(file.prompt).toContain(
     [
       "<comments>",

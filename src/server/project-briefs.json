@@ -1,6 +1,6 @@
 {
   "mangomint/mt-www": [
-    "Stack: Gatsby 5, React 19, SCSS Modules, Contentful.",
+    "Stack: Gatsby, React, SCSS Modules, Contentful.",
     "Find the source: A captured class reads `<file>-module--<class>--<hash>`. `<file>` is the `.module.scss` file name and `<class>` is the class inside it. The hash changes on every build, so search by file and class and never by the whole string. Pages are in `src/pages` and `src/templates`, components in `src/components`. Text, images and links can come from Contentful. If the captured text is nowhere in `src`, it is CMS content. \"Lorem ipsum\" on a preview is an unpublished entry.",
     "Breakpoints: 576, 768, 992, 1100, 1200.",
     "Variables: `src/styles/_variables.scss`.",
@@ -15,30 +15,30 @@
     "Variables: `src/variables.global.scss`. Mixins are in `scss/mixins/`.",
     "Patterns: Screens depend on the signed-in role and its permissions. The round does not record the reviewer's role. If the subject renders only for some roles, find the permission check and say which role you assumed.",
     "Checks: `yarn typecheck`, `yarn lint`.",
-    "Repo guidance: `AGENTS.md` at the root. There is no `CLAUDE.md`, so open it yourself. Read \"Component Patterns\" and \"Important Conventions\"."
+    "Repo guidance: `AGENTS.md` at the root. Open it yourself if your tool did not load it. Read \"Component Patterns\" and \"Important Conventions\"."
   ],
   "mangomint/mt-grove": [
-    "Stack: Astro 7, GSAP, Lenis. Pages are `src/pages/index.astro` and `src/pages/password.astro`.",
-    "Find the source: Classes appear in the page as written (`perk-line`, `gate-form`, `scroll-cue`). Each section is `src/components/X.astro` with `X.scss` beside it. Search for the class there. Section ids (`#gate`, `#coast`, `#accept`) appear in the selector. Images and SVG paths often have no class, so use the id in the selector and the image file name.",
+    "Stack: Astro, GSAP, Lenis. Pages are in `src/pages`.",
+    "Find the source: Classes appear in the page as written, such as `perk-line` and `gate-form`. Each section is `src/components/X.astro` with `X.scss` beside it. Search for the class there. Section ids such as `#gate` and `#coast` appear in the selector. Images and SVG paths often have no class, so use the id in the selector and the image file name.",
     "Breakpoints: 600 and 992. The widget's labels use 768 and 1100, so go by the captured width.",
     "Variables: custom properties in `src/styles/global.css`.",
-    "Patterns: Motion is GSAP inside the components, and scrolling runs through Lenis. Keep the `prefers-reduced-motion` handling when you change an animation. A new logo, photo or graphic is Waiting until the file exists.",
+    "Patterns: Motion is GSAP inside the components, and scrolling runs through Lenis. Keep the `prefers-reduced-motion` handling when you change an animation. Leave a request for a new logo, photo or graphic until the file exists.",
     "Checks: `npm run format:check`, `npm run build`.",
-    "Repo guidance: none. Follow the neighbouring components."
+    "Repo guidance: `AGENTS.md` or `CLAUDE.md` at the root if there is one. Otherwise follow the neighbouring components."
   ],
   "mangomint/mt-mira-astro": [
-    "Stack: Astro, GSAP ScrollTrigger. One page built from `src/components/*Section.astro`.",
-    "Find the source: Classes are BEM and appear in the page as written (`pricing__card`, `pricing__card--single`). Search for the block name in `src/styles/` and in the `*Section.scss` beside each component. Copy is in the components.",
+    "Stack: Astro, GSAP ScrollTrigger. Pages are in `src/pages` and are built from `src/components/*Section.astro`.",
+    "Find the source: Classes are BEM and appear in the page as written, such as `pricing__card` and `pricing__card--single`. Search for the block name in `src/styles/` and in the `*Section.scss` beside each component. Copy is in the components.",
     "Breakpoints: 768 and 1024. The widget's labels use 768 and 1100, so go by the captured width.",
     "Variables: `src/styles/_tokens.scss`. Mixins are in `src/styles/_mixins.scss`.",
     "Patterns: Sections carry `data-background=\"light|dark\"`, which drives the header's colour change. Keep it when you edit a section. Animations import from `src/lib/gsap.js`.",
     "Checks: `npm run build`.",
-    "Repo guidance: `CLAUDE.md` at the root. There is no `AGENTS.md`, so Codex should open it. Read \"Conventions\" and \"Figma\"."
+    "Repo guidance: `CLAUDE.md` at the root. Open it yourself if your tool did not load it. Read \"Conventions\" and \"Figma\"."
   ],
   "mangomint/salon-jobs": [
     "Stack: Next.js app router, Tailwind, shadcn, Drizzle, Supabase.",
     "Find the source: Captured classes are Tailwind utilities and do not name a file. Find the subject by its visible text and the page path. Routes are folders under `src/app/`. Components are in `src/components/`. Text such as job posts and business names comes from the database. If the captured text is nowhere in `src`, it is data, so treat it like CMS content.",
-    "Breakpoints: Tailwind's defaults (640, 768, 1024, 1280, 1536). `src/app/globals.css` defines none of its own.",
+    "Breakpoints: Tailwind's defaults (640, 768, 1024, 1280, 1536), unless `src/app/globals.css` defines its own.",
     "Variables: the `@theme` block in `src/app/globals.css`.",
     "Patterns: Pages depend on the user's role. The round does not record it, so say which role you assumed. `src/components/shadcn` holds the shadcn parts and `src/components/ui` holds shared custom ones. Both are used across pages: change how a page uses one before you change the part.",
     "Checks: `npm run tsc`, `npm run lint`.",
