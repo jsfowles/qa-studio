@@ -81,7 +81,7 @@ export const connectProject = (studio: string, project: ProjectConnection["proje
     const target = new URL(location.href);
     target.hash = "";
     const login = new URL("/widget/sign-in", studio);
-    login.search = new URLSearchParams({ project: project.id, target: target.href, challenge, flow: "redirect" }).toString();
+    login.search = new URLSearchParams({ project: project.id, target: target.href, challenge }).toString();
     sessionStorage.setItem(pendingKey, JSON.stringify({ verifier, url: location.href, scroll: scrollY } satisfies Pending));
     location.assign(login.href);
   };

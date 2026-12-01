@@ -3,7 +3,7 @@ import Link from "next/link";
 import type { Viewport } from "next";
 import { notFound, redirect } from "next/navigation";
 import { ChevronRight, ArrowUpRight } from "lucide-react";
-import { sessionUser } from "../../auth";
+import { sessionUser } from "../../../server/auth";
 import {
   listProjects,
   isRepository,
@@ -27,7 +27,6 @@ import {
   roundByline,
   sessionKind,
   sessionLabel,
-  sessionPath,
   sessionTitle,
   splitComment,
 } from "../format";
@@ -77,16 +76,8 @@ const Dashboard = async ({ params, searchParams }: Props) => {
   const { project, session } = route;
   const rounds = await listRounds(project);
   const group = rounds.filter((r) => r.session === session);
-  if (session && !group.length) {
-    // Links from before sessions point at a pull request number.
-    const moved = rounds.find((r) => r.ref === session);
-    const round = (await searchParams).round;
-    if (moved) redirect(sessionPath(moved) + (round ? `?round=${encodeURIComponent(round)}` : ""));
-    notFound();
-  }
+  if (session && !group.length) notFound();
   const selected = (await searchParams).round;
-  const legacy = selected && group.find((r) => r.id === selected);
-  if (legacy) redirect(roundPath(legacy, group[0]));
   const active = group.find((r) => String(r.number) === selected) ?? group[0];
   const prs = pullRequests(group);
   const branch = group.find((r) => r.branch)?.branch;

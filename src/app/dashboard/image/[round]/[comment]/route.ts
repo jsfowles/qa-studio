@@ -1,4 +1,4 @@
-import { hasSession } from "../../../../auth";
+import { hasSession } from "../../../../../server/auth";
 import { database } from "../../../../../server/database";
 export const GET = async (
   _request: Request,

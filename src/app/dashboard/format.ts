@@ -10,8 +10,7 @@ export const roundByline = (r: Round) =>
 export const projectPath = (id: string) =>
   "/dashboard/" + id.split("/").map(encodeURIComponent).join("/");
 export const resolveDashboardPath = (segments: string[], projects: { id: string }[]) => {
-  // Older links encoded the slash between the repository owner and name.
-  const path = segments.join("/").replace(/%(?:25)?2f/gi, "/");
+  const path = segments.join("/");
   if (!segments.length) return {};
   if (projects.some(({ id }) => id === path)) return { project: path };
   const split = path.lastIndexOf("/");

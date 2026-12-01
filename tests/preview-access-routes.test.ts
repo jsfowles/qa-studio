@@ -2,8 +2,8 @@ import { createHash, randomBytes } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ sessionUser: vi.fn() }));
-vi.mock("../src/app/auth", async (original) => ({
-  ...(await original<typeof import("../src/app/auth")>()),
+vi.mock("../src/server/auth", async (original) => ({
+  ...(await original<typeof import("../src/server/auth")>()),
   sessionUser: mocks.sessionUser,
 }));
 

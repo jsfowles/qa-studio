@@ -1,17 +1,7 @@
 @use "../../styles/tokens";
 .dashboard {
   min-height: 100vh;
-  background: radial-gradient(
-      900px 520px at 90% -10%,
-      color-mix(in srgb, var(--qa-select) 16%, transparent),
-      color-mix(in srgb, var(--qa-select) 0%, transparent) 70%
-    ),
-    radial-gradient(
-      760px 460px at 0% 0%,
-      color-mix(in srgb, var(--qa-fill) 97%, var(--qa-select)),
-      color-mix(in srgb, var(--qa-fill) 0%, transparent) 70%
-    ),
-    var(--qa-page);
+  @include tokens.page-backdrop(var(--qa-page));
   color: var(--qa-ink);
   font: 400 13px/20px var(--qa-font);
   -webkit-font-smoothing: antialiased;
@@ -33,9 +23,7 @@
   padding: 4px 8px;
   border: 1px solid var(--qa-rim);
   border-radius: 999px;
-  background: color-mix(in srgb, var(--qa-surface) 60%, transparent);
-  -webkit-backdrop-filter: blur(20px) saturate(1.6);
-  backdrop-filter: blur(20px) saturate(1.6);
+  @include tokens.glass;
   box-shadow: inset 0 1px 0 var(--qa-highlight),
     0 12px 32px -12px color-mix(in srgb, var(--qa-shadow-ink) 22%, transparent);
 }
@@ -476,9 +464,7 @@
   padding: 8px 20px 8px 24px;
   border: 1px solid var(--qa-rim);
   border-radius: 999px;
-  background: color-mix(in srgb, var(--qa-surface) 60%, transparent);
-  -webkit-backdrop-filter: blur(20px) saturate(1.6);
-  backdrop-filter: blur(20px) saturate(1.6);
+  @include tokens.glass;
   box-shadow: inset 0 1px 0 var(--qa-highlight),
     0 8px 24px -12px color-mix(in srgb, var(--qa-shadow-ink) 20%, transparent);
   color: var(--qa-ink);
@@ -604,4 +590,9 @@
   }
 }
 
-.projectRow:has(.hollow) { border: 1px solid var(--qa-rim); background: color-mix(in srgb, var(--qa-surface) 60%, transparent); -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); box-shadow: inset 0 1px 0 var(--qa-highlight), 0 8px 24px -12px color-mix(in srgb, var(--qa-shadow-ink) 20%, transparent); }
+.projectRow:has(.hollow) {
+  border: 1px solid var(--qa-rim);
+  @include tokens.glass;
+  box-shadow: inset 0 1px 0 var(--qa-highlight),
+    0 8px 24px -12px color-mix(in srgb, var(--qa-shadow-ink) 20%, transparent);
+}

@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({
   refresh: vi.fn(),
   round: vi.fn(),
 }));
-vi.mock("../src/app/auth", () => ({ hasSession: mocks.session }));
+vi.mock("../src/server/auth", () => ({ hasSession: mocks.session }));
 vi.mock("../src/server/database", () => ({ database: () => mocks.query }));
 vi.mock("../src/server/dashboard", () => ({ roundExport: mocks.round }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.refresh }));

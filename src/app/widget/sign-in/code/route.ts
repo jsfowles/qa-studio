@@ -1,4 +1,4 @@
-import { sessionUser } from "../../../auth";
+import { sessionUser } from "../../../../server/auth";
 import { isCode, issueCode } from "../../../../server/preview-access";
 
 /** The sign-in page asks for a one-time code to hand to the preview that opened it. */

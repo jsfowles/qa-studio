@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import type { Round } from "../src/server/dashboard";
 
 const mocks = vi.hoisted(() => ({ sessionUser: vi.fn(), listProjects: vi.fn(), listRounds: vi.fn(), roundComments: vi.fn() }));
-vi.mock("../src/app/auth", () => ({ sessionUser: mocks.sessionUser }));
+vi.mock("../src/server/auth", () => ({ sessionUser: mocks.sessionUser }));
 vi.mock("../src/server/dashboard", async (original) => ({
   ...(await original<typeof import("../src/server/dashboard")>()),
   listProjects: mocks.listProjects,
@@ -59,6 +59,10 @@ it("builds every dashboard screen for a signed-in reviewer", async () => {
   mocks.listRounds.mockResolvedValue([]);
   await expect(open([])).resolves.toBeTruthy();
   await expect(open(project.split("/"))).resolves.toBeTruthy();
+});
+
+it("answers not found for a session that does not exist", async () => {
+  await expect(open([...project.split("/"), "GROW-999"])).rejects.toThrow("notFound");
 });
 
 it("sends a signed-out visitor to sign in", async () => {

@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { SignJWT, jwtVerify } from "jose";
-import { getAuthConfig } from "../app/auth";
+import { getAuthConfig } from "./auth";
 import { database } from "./database";
 import { isProjectPreview } from "./projects";
 

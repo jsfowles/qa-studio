@@ -1,4 +1,4 @@
-import { getAuthConfig } from "../../auth";
+import { getAuthConfig } from "../../../server/auth";
 import { isCode } from "../../../server/preview-access";
 import { isProjectPreview } from "../../../server/projects";
 import SignIn from "./SignIn";
@@ -15,8 +15,7 @@ const Page = async ({ searchParams }: { searchParams: Params }) => {
     isProjectPreview(project, url.origin) && isCode(challenge);
   return <main className={styles.page}><section>
     <h1>Sign in to QA Studio</h1>
-    {valid && config ? <SignIn project={project} target={url.href} challenge={challenge}
-      redirect={params.flow === "redirect"} clientId={config.clientId} domain={config.domain} />
+    {valid && config ? <SignIn project={project} target={url.href} challenge={challenge} clientId={config.clientId} domain={config.domain} />
       : <p>Open QA Studio from the widget on your preview.</p>}
   </section></main>;
 };

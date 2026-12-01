@@ -14,12 +14,11 @@
   --qa-danger: #b5303d;
   /* Mixed from the colors above. Field edges need 3:1 against the surface. */
   --qa-line-strong: color-mix(in oklab, var(--qa-muted) 75%, var(--qa-surface));
-  /* Surfaces: a soft tile fill, a faint edge and rule, and two strengths of frosted white with the blur behind them. */
+  /* Surfaces: a soft tile fill, a faint edge and rule, and a frosted white with the blur behind it. */
   --qa-tile: color-mix(in oklab, var(--qa-fill) 45%, var(--qa-surface));
   --qa-edge: color-mix(in srgb, var(--qa-ink) var(--qa-tint), transparent);
   --qa-divider: color-mix(in oklab, var(--qa-line) 55%, var(--qa-surface));
   --qa-glass: color-mix(in srgb, var(--qa-surface) 86%, transparent);
-  --qa-glass-thin: color-mix(in srgb, var(--qa-surface) 72%, transparent);
   --qa-blur: blur(20px) saturate(1.6);
   /* Depth: cards, the toolbar capsule, primary buttons, the launcher and page pins. */
   --qa-shadow:
@@ -77,4 +76,26 @@
   --qa-motion-hover-out: 220ms;
   --qa-motion-press: 90ms;
   --qa-ease-hover: cubic-bezier(0.25, 0.1, 0.25, 1);
+}
+
+/* The frosted fill of the dashboard's and sign-in's panels. Each panel sets its own edge and shadow. */
+@mixin glass {
+  background: color-mix(in srgb, var(--qa-surface) 60%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6);
+  backdrop-filter: blur(20px) saturate(1.6);
+}
+
+/* The page behind those panels: two soft glows over a base colour. */
+@mixin page-backdrop($base) {
+  background: radial-gradient(
+      900px 520px at 90% -10%,
+      color-mix(in srgb, var(--qa-select) 16%, transparent),
+      color-mix(in srgb, var(--qa-select) 0%, transparent) 70%
+    ),
+    radial-gradient(
+      760px 460px at 0% 0%,
+      color-mix(in srgb, var(--qa-fill) 97%, var(--qa-select)),
+      color-mix(in srgb, var(--qa-fill) 0%, transparent) 70%
+    ),
+    #{$base};
 }

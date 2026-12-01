@@ -56,11 +56,11 @@ it.skipIf(process.env.QA_VERIFY_DEV !== "1")(
   20000
 );
 
-it("opens owner/repo review links and existing encoded bookmarks", () => {
+it("opens owner/repo review links", () => {
   const project = "mangomint/mt-www";
   const projects = [{ id: project }];
   expect(projectPath(project)).toBe("/dashboard/mangomint/mt-www");
-  for (const path of [["mangomint", "mt-www"], [project], ["mangomint%2Fmt-www"], ["mangomint%252Fmt-www"]]) {
+  for (const path of [["mangomint", "mt-www"], [project]]) {
     expect(resolveDashboardPath(path, projects)).toEqual({ project });
     expect(resolveDashboardPath([...path, "1550"], projects)).toEqual({ project, session: "1550" });
   }

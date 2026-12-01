@@ -1,5 +1,5 @@
 import { MessageSquare } from "lucide-react";
-import { getAuthConfig } from "../auth";
+import { getAuthConfig } from "../../server/auth";
 import styles from "./SignIn.module.scss";
 import GoogleSignIn from "./GoogleSignIn";
 
