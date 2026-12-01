@@ -38,6 +38,7 @@ it("applies each migration once", async () => {
   expect((await database()`SELECT name FROM qa_migrations ORDER BY name`).map((row) => row.name)).toEqual([
     "001-rounds-and-sessions.sql",
     "002-one-session-rule.sql",
+    "003-check-offs.sql",
   ]);
 });
 

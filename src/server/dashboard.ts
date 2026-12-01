@@ -1,4 +1,5 @@
 import { issueImagePass } from "./auth";
+import type { CheckOff } from "./check-offs";
 import { database } from "./database";
 import { projectBrief } from "./projects";
 import { roundPrompt } from "@/widget/round-prompt";
@@ -32,12 +33,14 @@ export const listRounds = (project?: string) => database()<Round[]>`
     WHERE (${project ?? null}::text IS NULL OR r.project=${
   project ?? null
 }) ORDER BY r.created_at DESC,r.number DESC`;
-export const roundComments = async (id: string): Promise<(Annotation & { image: boolean })[]> => {
+/** A comment as the dashboard lists it. `done` is when an agent checked it off, with what the agent saw. */
+type ListedComment = Annotation & { image: boolean; done: string | null; checkOff: CheckOff | null };
+export const roundComments = async (id: string): Promise<ListedComment[]> => {
   const rows = await database()`
-    SELECT c.annotation, s.comment_id IS NOT NULL AS image
+    SELECT c.annotation, s.comment_id IS NOT NULL AS image, c.done_at::text AS done, c.check_off
     FROM qa_comments c LEFT JOIN qa_screenshots s ON s.round_id=c.round_id AND s.comment_id=c.id
     WHERE c.round_id=${id} ORDER BY c.position`;
-  return rows.map(({ annotation, image }) => ({ ...annotation, image }));
+  return rows.map(({ annotation, image, done, check_off }) => ({ ...annotation, image, done, checkOff: done ? check_off : null }));
 };
 
 const ordered = <T extends object>(value: T, keys: string[]) =>
@@ -92,6 +95,7 @@ export const handoffPrompt = async (
     brief: projectBrief(project),
     imageLink: (comment) => `${origin}/dashboard/image/${id}/${comment}?pass=${pass}`,
     only,
+    round: id,
   });
 };
 export const isRepository = (project: string) =>

@@ -23,11 +23,26 @@ For local development, run `npm ci` and `npm run dev:dashboard`, then open
 - `DATABASE_URL` for the Neon branch serving this environment. Schema changes are the numbered files in `migrations/`. The Vercel production build applies them, and `node scripts/setup-storage.mjs --apply` applies them elsewhere.
 - Optional `QA_GITHUB_TOKEN` gives the server read access to PR titles and merge dates.
 - `QA_SESSION_SECRET` for the signed session cookie. Use a random secret, for example from `openssl rand -hex 32`.
+- Optional `QA_AGENT_TOKEN` lets a coding agent read rounds and check comments off. Use a random secret of 32 characters or more. Without it the agent tools refuse every request.
 
 Authorize the dashboard's origins in the Google OAuth client's JavaScript origins.
 Set the same variable names in Vercel for the hosted dashboard. The dashboard
 checks the session on the server. The Vercel build produces a public
 `/qa-studio.js` on the existing production domain.
+
+## Agent check-offs
+
+A coding agent can read a round and mark comments done through an MCP server at `/api/mcp`. It has two tools: `get_round` returns the round and the state of each comment, and `check_off_comments` marks done the comments whose fix the agent saw pass on a preview. Each check-off saves the page tested, the viewport and what the agent observed. Comments the agent leaves out stay open, and a reviewer can reopen a done comment from the dashboard.
+
+For Codex, add the server to `~/.codex/config.toml` and set `QA_STUDIO_AGENT_TOKEN` to the value of `QA_AGENT_TOKEN` in the shell that starts Codex:
+
+```toml
+[mcp_servers.qa-studio]
+url = "https://<dashboard host>/api/mcp"
+bearer_token_env_var = "QA_STUDIO_AGENT_TOKEN"
+```
+
+The prompt copied from the dashboard names the round's id for these tools.
 
 ## Deploying
 

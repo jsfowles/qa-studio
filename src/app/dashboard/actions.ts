@@ -2,6 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { hasSession } from "@/server/auth";
+import { reopenComment } from "@/server/check-offs";
 import { database } from "@/server/database";
 import { handoffPrompt, roundExport, roundPreview, removeFromDashboard, type Removal } from "@/server/dashboard";
 
@@ -33,6 +34,12 @@ export const handoffPreview = async (id: string, comment?: string) => {
 export const markHandedOff = async (id: string) => {
   if (!(await hasSession())) throw new Error("Sign in to hand off a round.");
   await database()`UPDATE qa_rounds SET handed_at=coalesce(handed_at,now()) WHERE id=${id}`;
+  revalidatePath("/dashboard", "layout");
+};
+
+export const reopen = async (round: string, comment: string) => {
+  if (!(await hasSession())) throw new Error("Sign in to reopen a comment.");
+  await reopenComment(round, comment);
   revalidatePath("/dashboard", "layout");
 };
 

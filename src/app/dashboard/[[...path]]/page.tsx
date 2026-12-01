@@ -30,6 +30,7 @@ import {
   splitComment,
   type Session,
 } from "@/app/dashboard/format";
+import { CheckOff } from "@/app/dashboard/components/CheckOff";
 import { RemoveItem } from "@/app/dashboard/components/RemoveItem";
 import { Handoff } from "@/app/dashboard/components/Handoff";
 import { HandoffPreview } from "@/app/dashboard/components/HandoffPreview";
@@ -93,6 +94,7 @@ const Dashboard = async ({ params, searchParams }: Props) => {
       ])
     );
   const comments = active && (await roundComments(active.id));
+  const done = comments ? comments.filter((item) => item.done).length : 0;
   const home = active ? undefined : overview(projects, rounds);
   const next = home?.next;
   const nextComments = next && (await roundComments(next.shown.id));
@@ -259,6 +261,11 @@ const Dashboard = async ({ params, searchParams }: Props) => {
                     {[active.title, active.ref !== "none" && "#" + active.ref].filter(Boolean).join(" · ")}
                   </span>
                   {!active.handed && <span className={s.pill}>To review</span>}
+                  {done > 0 && (
+                    <span className={s.muted}>
+                      {done} of {comments.length} done
+                    </span>
+                  )}
                   <span className={s.byline}>
                     <Byline round={active} />
                   </span>
@@ -301,6 +308,9 @@ const Dashboard = async ({ params, searchParams }: Props) => {
                           <a className={s.thumb} href={image}>
                             <img src={image} alt="Submitted screenshot" />
                           </a>
+                        )}
+                        {item.done && item.checkOff && (
+                          <CheckOff round={active.id} comment={item.id} at={item.done} evidence={item.checkOff} />
                         )}
                       </div>
                       <HandoffPreview

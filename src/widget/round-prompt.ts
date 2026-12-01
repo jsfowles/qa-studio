@@ -67,12 +67,12 @@ const promptComment = (item: PromptComment, index: number, imageLink?: ImageLink
 /**
  * The instructions for a coding agent when a round is handed off.
  * The widget's prompt travels inside the round's JSON, so it points at that JSON for images.
- * The dashboard's prompt is pasted by itself: it adds the project's brief and a link to each image,
- * and leaves out the lines about a data file. Briefs stay out of the widget's public script.
+ * The dashboard's prompt is pasted by itself: it adds the project's brief, a link to each image and
+ * the stored round's id for checking fixes off, and leaves out the lines about a data file. Briefs stay out of the widget's public script.
  */
 export const roundPrompt = (
   { exportedAt, project, batch }: PromptRound,
-  { brief, imageLink, only }: { brief?: string; imageLink?: ImageLink; only?: string } = {},
+  { brief, imageLink, only, round }: { brief?: string; imageLink?: ImageLink; only?: string; round?: string } = {},
 ) => {
   // One comment can be handed off alone. It keeps its number in the round, so the report still matches.
   const shown = batch.annotations.flatMap((item, index) => (!only || item.id === only ? [{ item, index }] : []));
@@ -106,7 +106,7 @@ ${brief ?? "No project brief is included with this round."}
 - If a comment needs a file or a decision that is not in the repository, leave it and say what you need.
 - Do not change copy, shared tokens, or anything the comment does not name. No cleanups.
 - Run ${brief ? "the checks in the brief" : "the repository's checks"} once at the end. Do not commit or push.
-- Finish with one line per comment: its number, what you changed and where (file path from the repository root, old value to new value), or why you left it.
+- Finish with one line per comment: its number, what you changed and where (file path from the repository root, old value to new value), or why you left it.${round ? `\n- If you are later asked to check these fixes on a preview and the QA Studio tools are connected, call \`get_round\` and \`check_off_comments\` with round id ${round}.` : ""}
 
 <comments>
 ${shown.map(({ item, index }) => promptComment(item, index, imageLink)).join("\n\n")}

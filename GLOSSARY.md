@@ -43,3 +43,15 @@ _Avoid_: token, session, access
 **Hand-off**:
 Passing a round to the developer who will fix it. A round is "to review" until it is handed off.
 _Avoid_: delivery, export
+
+**Done**:
+A comment whose fix an agent checked on a preview and recorded evidence for. A comment is open until then.
+_Avoid_: resolved, verified, fixed, closed
+
+**Check-off**:
+An agent's record that a comment's fix passed, with the page, viewport and result it observed.
+_Avoid_: verification, sign-off, approval
+
+**Reopen**:
+A reviewer returning a done comment to open.
+_Avoid_: reject, undo, unresolve

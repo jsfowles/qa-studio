@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import { createRemoteJWKSet, jwtVerify, SignJWT } from "jose";
 import { cookies } from "next/headers";
 
@@ -86,6 +87,15 @@ export const hasImagePass = async (pass: string | null, round: string) => {
   } catch {
     return false;
   }
+};
+
+/** Whether a request carries the token that lets a coding agent read rounds and check comments off. */
+export const hasAgentToken = (request: Request) => {
+  const token = process.env.QA_AGENT_TOKEN ?? "";
+  const sent = request.headers.get("authorization")?.match(/^Bearer (.+)$/)?.[1];
+  if (token.length < 32 || !sent) return false;
+  const digest = (value: string) => createHash("sha256").update(value).digest();
+  return timingSafeEqual(digest(token), digest(sent));
 };
 
 /** The signed-in reviewer, for the dashboard and for granting a preview. */
