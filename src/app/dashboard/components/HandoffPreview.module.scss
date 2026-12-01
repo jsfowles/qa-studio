@@ -1,3 +1,4 @@
+@use "../../../styles/tokens";
 .open {
   display: inline-flex;
   align-items: center;
@@ -148,7 +149,6 @@
   }
 }
 .copy {
-  --button-color: var(--qa-ink);
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -156,14 +156,14 @@
   padding: 0 20px;
   border: 0;
   border-radius: 999px;
-  background: var(--button-color);
+  background: var(--qa-ink);
   box-shadow: var(--qa-shadow-primary);
   color: var(--qa-surface);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
   &[data-copied="true"] {
-    --button-color: var(--qa-ok);
+    background: var(--qa-ok);
   }
   &:disabled {
     cursor: default;
@@ -279,16 +279,8 @@
   width: 8px;
   height: 8px;
   border-radius: 999px;
-  background: var(--qa-select);
-  &[data-priority="high"] {
-    background: var(--qa-danger);
-  }
-  &[data-priority="medium"] {
-    background: var(--qa-warning);
-  }
-  &[data-priority="low"] {
-    background: var(--qa-ok);
-  }
+  background: var(--priority, var(--qa-select));
+  @include tokens.priority;
 }
 .chip {
   display: inline-flex;
@@ -316,7 +308,6 @@
 }
 .literal {
   color: var(--qa-select);
-  font-style: normal;
 }
 .loading,
 .error {

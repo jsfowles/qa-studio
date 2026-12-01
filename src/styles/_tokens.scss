@@ -85,6 +85,19 @@
   backdrop-filter: blur(20px) saturate(1.6);
 }
 
+/* Sets --priority from an element's data-priority. */
+@mixin priority {
+  &[data-priority="high"] {
+    --priority: var(--qa-danger);
+  }
+  &[data-priority="medium"] {
+    --priority: var(--qa-warning);
+  }
+  &[data-priority="low"] {
+    --priority: var(--qa-ok);
+  }
+}
+
 /* The page behind those panels: two soft glows over a base colour. */
 @mixin page-backdrop($base) {
   background: radial-gradient(

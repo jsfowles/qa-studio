@@ -3,8 +3,8 @@ import { createRoot } from "react-dom/client";
 import { Widget, type WidgetConfig } from "./components/Widget";
 import { capturePageUrl } from "./capture";
 import { defaultBreakpoints } from "./model";
-import { connectProject } from "./project-connection";
-import { animateLayout } from "./motion";
+import { connectProject } from "./send-round";
+import { animateLayout } from "./animate-layout";
 import styles from "./components/Widget.module.scss";
 import widgetCss from "./components/Widget.module.scss?inline";
 import editorCss from "./components/CommentEditor.module.scss?inline";
@@ -19,7 +19,7 @@ type WidgetOptions = {
 
 declare global {
   interface Window {
-    QAStudio?: { pagePath: string; destroy(): void };
+    QAStudio?: { destroy(): void };
   }
 }
 
@@ -71,7 +71,6 @@ const mountWidget = (opts: WidgetOptions = {}) => {
   const stopMotion = animateLayout(mount);
   let disposed = false;
   const api = {
-    pagePath: location.pathname,
     destroy() {
       if (disposed) return;
       disposed = true;
@@ -85,7 +84,6 @@ const mountWidget = (opts: WidgetOptions = {}) => {
   let page = "";
   const render = () => {
     page = capturePageUrl();
-    api.pagePath = location.pathname;
     root.render(createElement(Widget, { key: page, cfg }));
   };
   const timer = window.setInterval(() => {

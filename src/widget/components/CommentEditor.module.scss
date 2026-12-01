@@ -8,9 +8,6 @@
     gap: var(--qa-space-sm);
     min-width: 0;
   }
-  label {
-    margin: 0;
-  }
   fieldset {
     margin: 0;
     min-width: 0;
@@ -43,15 +40,10 @@
     resize: vertical;
     max-height: 232px;
   }
-  /* The complete tool can scroll on short windows; the editor has no inner scroll. */
   .priorityTools {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: var(--qa-space-xs);
-    border: 0;
-    padding: 0;
-    margin: 0;
-    flex: 1;
   }
   .composerPriority {
     display: grid;
@@ -158,7 +150,6 @@
   .markupTools {
     display: flex;
     flex-wrap: wrap;
-    padding: 0;
   }
   :where(&) .markupTools button {
     flex: 0 0 auto;
@@ -175,9 +166,6 @@
     .markupTools button {
       min-height: var(--qa-control);
     }
-  }
-  .composerTools {
-    position: relative;
   }
   .imageTools {
     width: min(272px, calc(100vw - var(--qa-space-md) * 2));
@@ -211,13 +199,6 @@
     @starting-style {
       opacity: 0;
     }
-  }
-  .imageTools:not([popover]) {
-    position: absolute;
-    z-index: 1;
-    inset-block-start: calc(100% + var(--qa-space-sm));
-    inset-inline-end: 0;
-    width: min(272px, 100%);
   }
   @supports (position-area: block-end span-inline-start) {
     .imageTools[popover] {
@@ -283,7 +264,7 @@
     height: auto;
     max-height: 160px;
   }
-  .captureImage [data-mark] :is(ellipse, polyline, rect) {
+  .captureImage [data-mark] :is(polyline, rect) {
     vector-effect: non-scaling-stroke;
   }
   .imagePreview figcaption {
@@ -299,8 +280,6 @@
     border: 0;
   }
   .uploadButton {
-    flex: 1;
-    margin: 0;
     position: relative;
   }
   .uploadButton input {

@@ -25,6 +25,12 @@
   -webkit-font-smoothing: antialiased;
 }
 
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+}
+
 :where(.widget) {
   *,
   *::before,
@@ -36,6 +42,14 @@
   textarea {
     font: inherit;
     color: inherit;
+  }
+  /* Surfaces fade in. animate-layout.ts animates their size changes. */
+  [data-motion] {
+    animation: fadeIn var(--qa-motion) var(--qa-ease);
+
+    @media (prefers-reduced-motion: reduce) {
+      animation-duration: var(--qa-motion-fast);
+    }
   }
   button,
   .buttonLike {
@@ -186,7 +200,6 @@
   label {
     display: block;
     font-weight: 600;
-    margin: var(--qa-space-sm) 0;
   }
   .panelStatus {
     padding: var(--qa-space-sm) var(--qa-space-lg);

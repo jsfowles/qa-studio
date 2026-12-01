@@ -1,6 +1,5 @@
 import {
   priorityNames,
-  scopeLabel,
   targetLabel,
   type Annotation,
   type Mark,
@@ -35,7 +34,7 @@ const promptComment = (item: PromptComment, index: number) => {
     `> ${comment.replaceAll("\n", "\n> ")}`,
     "",
     `Page: ${capture.url}`,
-    `Priority: ${priorityNames[priority]} · Scope: ${item.targets ? targetLabel(item as Annotation) : scopeLabel(capture.breakpoint)}`,
+    `Priority: ${priorityNames[priority]} · Scope: ${targetLabel(item as Annotation)}`,
     ...(capture.element ? [`Element: ${capture.element.replace(/\s+/g, " ").trim()}`] : []),
     `Selector: ${capture.selector}`,
     ...(capture.classes ? [`Classes: ${capture.classes}`] : []),

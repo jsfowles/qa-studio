@@ -7,10 +7,10 @@ export default defineConfig({
   define: { "process.env.NODE_ENV": JSON.stringify("production") },
   build: {
     copyPublicDir: false,
-    outDir: "dist/standalone",
+    outDir: "dist/embed",
     target: "es2022",
     lib: {
-      entry: "src/widget/standalone.ts",
+      entry: "src/widget/embed.ts",
       name: "QAStudioEmbed",
       formats: ["iife"],
       fileName: () => "qa-studio.js",

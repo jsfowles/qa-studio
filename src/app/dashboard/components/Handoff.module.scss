@@ -21,9 +21,6 @@
   gap: 12px;
 }
 .header strong {
-  margin: 0;
-  font-size: 13px;
-  line-height: 20px;
   font-weight: 600;
 }
 .header p {
@@ -38,7 +35,8 @@
   height: 20px;
   border: 2px solid var(--qa-surface);
   border-radius: 999px;
-  background: var(--qa-danger);
+  background: var(--priority);
+  @include tokens.priority;
 }
 .buttons {
   display: flex;
@@ -47,22 +45,13 @@
 }
 .buttons .primary {
   --button-color: var(--qa-ink);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   gap: 8px;
-  min-height: 44px;
-  padding: 4px 16px;
   border: 0;
-  border-radius: 999px;
   background: var(--button-color);
   box-shadow: inset 0 1px 0
       color-mix(in srgb, var(--qa-surface) 18%, transparent),
     0 10px 20px -8px color-mix(in srgb, var(--qa-shadow-ink) 55%, transparent);
   color: var(--qa-surface);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
 }
 .buttons button {
   display: inline-flex;
@@ -81,9 +70,6 @@
 }
 .dots i + i {
   margin-left: -6px;
-}
-.dots i {
-  background: var(--priority);
 }
 .buttons .primary[data-copied="true"] {
   --button-color: var(--qa-ok);
@@ -106,15 +92,6 @@
   .panel {
     position: static;
   }
-}
-.dots [data-priority="high"] {
-  --priority: var(--qa-danger);
-}
-.dots [data-priority="medium"] {
-  --priority: var(--qa-warning);
-}
-.dots [data-priority="low"] {
-  --priority: var(--qa-ok);
 }
 .header .success {
   color: var(--qa-ok);

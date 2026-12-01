@@ -6,7 +6,7 @@ import { Ellipsis, List, MessageSquareText, X } from "lucide-react";
 // Command-period on Apple devices, Control-period elsewhere.
 const apple = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 export const toolbarShortcut = apple ? "Meta+." : "Control+.";
-export const toolbarShortcutLabel = apple ? "⌘." : "Ctrl+.";
+const toolbarShortcutLabel = apple ? "⌘." : "Ctrl+.";
 const commentShortcut = "C";
 const enabledControls = ":scope > button:not(:disabled)";
 
@@ -138,8 +138,7 @@ export const ReviewToolbar = ({
         inert={editing}
         aria-label={`${name} toolbar`}
         className={styles.qaRail}
-        data-motion="surface"
-        data-motion-key="dock"
+        data-motion="dock"
         onFocus={(event) => onFocus((event.target as HTMLElement).id)}
         onKeyDown={(event) => {
           const rtl = getComputedStyle(event.currentTarget).direction === "rtl";
@@ -156,7 +155,6 @@ export const ReviewToolbar = ({
           title={interacting ? "Cancel" : "Comment"}
           aria-keyshortcuts={interacting ? "Escape" : canComment ? commentShortcut : undefined}
           aria-describedby={interacting ? "qa-interaction-hint" : undefined}
-          data-motion="item"
           onClick={interacting ? onCancel : onComment}
         >
           {interacting ? <X size={16} aria-hidden="true" /> : <MessageSquareText size={16} aria-hidden="true" />}
@@ -165,7 +163,6 @@ export const ReviewToolbar = ({
         <button
           id="qa-rail-drafts"
           hidden={!hasDrafts}
-          inert={!hasDrafts}
           disabled={!hasDrafts || interacting}
           type="button"
           className={styles.railDrafts}
@@ -174,7 +171,6 @@ export const ReviewToolbar = ({
           title="Drafts"
           aria-expanded={trayOpen}
           aria-controls="qa-drafts-panel"
-          data-motion="item"
           onClick={() => onDrafts(!trayOpen)}
         >
           <List size={16} aria-hidden="true" />
@@ -190,7 +186,6 @@ export const ReviewToolbar = ({
           aria-expanded={moreOpen}
           aria-label="More tools"
           ref={moreButton}
-          data-motion="item"
           onClick={() => onDrafts(false)}
         >
           <Ellipsis size={16} aria-hidden="true" />

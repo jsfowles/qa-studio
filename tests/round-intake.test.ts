@@ -2,7 +2,8 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { POST as sendRound } from "@/app/api/qa-submissions/route";
 import { PUT as sendImage } from "@/app/api/qa-submissions/[round]/images/[comment]/route";
-import { listRounds, roundComments, roundExport } from "@/server/dashboard";
+import { database } from "@/server/database";
+import { listRounds, removeFromDashboard, roundComments, roundExport } from "@/server/dashboard";
 import { exchangeCode, issueCode } from "@/server/preview-access";
 import { attachImage, receiveRound } from "@/server/round-intake";
 import { pngImage, preview, widgetExport } from "./support/export";
@@ -160,4 +161,40 @@ it("takes a round and its image over HTTP from a signed-in reviewer on a project
   expect(tooLarge.status).toBe(413);
   expect((await put({ ...signedIn, "Content-Type": "image/png" })).status).toBe(204);
   expect((await roundComments(id))[0].image).toBe(true);
+});
+
+it("deletes only the chosen round, session or project, with its comments and images", async () => {
+  const db = database();
+  const { project } = fresh();
+  const other = `${project}-other`;
+  const ids: string[] = [];
+  for (const owner of [project, other]) {
+    await db`INSERT INTO qa_projects (id) VALUES (${owner})`;
+    for (const ref of ["1", "2"]) {
+      await db`INSERT INTO qa_reviews (project,ref) VALUES (${owner},${ref})`;
+      for (const number of [1, 2]) {
+        const id = randomUUID();
+        const comment = randomUUID();
+        await db`INSERT INTO qa_rounds (id,project,ref,session,number,export) VALUES (${id},${owner},${ref},${ref},${number},'{}')`;
+        await db`INSERT INTO qa_comments VALUES (${id},${comment},1,'{}')`;
+        await db`INSERT INTO qa_screenshots VALUES (${id},${comment},'image/png',${pngBytes})`;
+        ids.push(id);
+      }
+    }
+  }
+  const remaining = async () =>
+    (
+      await db`SELECT r.id FROM qa_rounds r JOIN qa_comments c ON c.round_id=r.id
+        JOIN qa_screenshots s ON s.round_id=c.round_id AND s.comment_id=c.id
+        WHERE r.project IN (${project},${other})`
+    ).map((row) => row.id).sort();
+
+  await removeFromDashboard({ kind: "round", project, session: "1", id: ids[0] });
+  expect(await remaining()).toEqual(ids.slice(1).sort());
+  await removeFromDashboard({ kind: "session", project, session: "1" });
+  expect(await remaining()).toEqual(ids.slice(2).sort());
+  expect((await db`SELECT ref FROM qa_reviews WHERE project=${project}`).map((r) => r.ref)).toEqual(["2"]);
+  await removeFromDashboard({ kind: "project", project });
+  expect(await remaining()).toEqual(ids.slice(4).sort());
+  expect(await db`SELECT id FROM qa_projects WHERE id=${project}`).toHaveLength(0);
 });

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { resolve, selectorFor } from "./capture";
-import type { Annotation, DrawingTool, Mark, Point } from "./model";
+import { resolve, selectorFor } from "@/widget/capture";
+import type { Annotation, DrawingTool, Mark, Point } from "@/widget/model";
 
 const nodeAnchor = (node: Element) => {
   const box = node.getBoundingClientRect();
@@ -144,7 +144,5 @@ export const useDrawing = ({ host, enabled, tool, edit, onFinish }: DrawingOptio
     if (mark && edit) onFinish(anchorMark(mark, edit.capture, host));
   };
 
-  return {
-    overlay: { tool, stroke, pointerDown, pointerMove: moveStroke, pointerUp, onCancelStroke: cancel },
-  };
+  return { tool, stroke, pointerDown, pointerMove: moveStroke, pointerUp, onCancelStroke: cancel };
 };

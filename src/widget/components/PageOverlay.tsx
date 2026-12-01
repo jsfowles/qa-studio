@@ -5,7 +5,7 @@ import { pinPosition, placeMark, resolve, short, visible } from "@/widget/captur
 import { MarkShape } from "./Marks";
 import { appliesAt, priorityNames, type Annotation, type Breakpoint, type DrawingTool, type Mark } from "@/widget/model";
 
-import type { ReviewMode } from "@/widget/review-flow";
+import type { ReviewMode } from "@/widget/widget-state";
 
 const pageView = () => ({
   width: innerWidth,

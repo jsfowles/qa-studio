@@ -50,9 +50,6 @@
   color: var(--qa-ink);
   border-color: var(--qa-line);
 }
-.railDrafts[aria-expanded="true"] {
-  background: var(--qa-fill);
-}
 .railCount {
   color: var(--qa-muted);
   font: 400 var(--qa-text-sm) / var(--qa-leading-sm) var(--qa-font-mono);
@@ -75,9 +72,7 @@
   -webkit-backdrop-filter: var(--qa-blur);
   backdrop-filter: var(--qa-blur);
   pointer-events: auto;
-}
-/* Menus fade in and out of the top layer; with motion allowed they also settle by a few pixels. */
-.qaMore[popover] {
+  /* Menus fade in and out of the top layer; with motion allowed they also settle by a few pixels. */
   opacity: 0;
   transition:
     opacity var(--qa-motion-fast) var(--qa-ease),

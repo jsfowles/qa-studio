@@ -1,11 +1,8 @@
 import { createHash } from "node:crypto";
-import { z } from "zod";
 import { feedbackSchema } from "@/widget/model.ts";
 import { database } from "./database";
 import { githubDetails, pullForBranch } from "./dashboard";
 import type { Reviewer } from "./preview-access";
-
-const exportSchema = feedbackSchema.extend({ prompt: z.string().optional() });
 
 const ticketIn = (text: string | null | undefined, pattern: RegExp) =>
   text?.match(pattern)?.[1].toUpperCase();
@@ -20,7 +17,7 @@ export const sessionKey = (branch?: string, pr?: string, prTitle?: string | null
 type PullRequests = { forBranch: typeof pullForBranch; details: typeof githubDetails };
 const github: PullRequests = { forBranch: pullForBranch, details: githubDetails };
 
-export type Receipt = { status: "created" | "duplicate"; id: string; comments: number };
+type Receipt = { status: "created" | "duplicate"; id: string; comments: number };
 
 /**
  * Stores the export a reviewer sent from a preview as the next round of its session.
@@ -32,9 +29,10 @@ export const receiveRound = async (
   reviewer: Reviewer,
   pulls: PullRequests = github,
 ): Promise<Receipt | null> => {
-  const parsed = exportSchema.safeParse(payload);
+  // The widget also sends a prompt. The schema drops it, and the dashboard writes its own.
+  const parsed = feedbackSchema.safeParse(payload);
   if (!parsed.success) return null;
-  const { prompt: _fromBrowser, ...feedback } = parsed.data;
+  const feedback = parsed.data;
   const fromPreview = (value: string) => new URL(value).origin === from.origin;
   if (
     feedback.project.id !== from.project ||

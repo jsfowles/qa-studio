@@ -1,7 +1,6 @@
 import styles from "./Widget.module.scss";
 import toolbarStyles from "./ReviewToolbar.module.scss";
 import {
-  useCallback,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -29,13 +28,13 @@ import {
 } from "@/widget/capture";
 import { PageOverlay, usePageView } from "./PageOverlay";
 import { ReviewPanel } from "./ReviewPanel";
-import { closeMoreTools, ReviewToolbar, toolbarShortcut, usePopoverRef, useToolbarShortcuts } from "./ReviewToolbar";
+import { closeMoreTools, ReviewToolbar, toolbarShortcut, useToolbarShortcuts } from "./ReviewToolbar";
 import { attachmentsMenu } from "./CommentEditor";
-import { useDrawing } from "@/widget/useDrawing";
-import { useElementPicker } from "@/widget/useElementPicker";
-import { copyJson, useDrafts } from "@/widget/drafts";
-import type { ProjectConnection } from "@/widget/project-connection";
-import { cancelReturnsToEditor, reviewFlow, startFlow, type Tray } from "@/widget/review-flow";
+import { useDrawing } from "./useDrawing";
+import { useElementPicker } from "./useElementPicker";
+import { useDrafts } from "@/widget/drafts";
+import type { ProjectConnection } from "@/widget/send-round";
+import { cancelReturnsToEditor, reviewFlow, startFlow, type Tray } from "@/widget/widget-state";
 
 export type WidgetConfig = {
   /** Set when the script tag names a project. Without it the widget only copies JSON. */
@@ -53,6 +52,15 @@ const parseBreakpoints = (value: unknown) => {
   if (!validBreakpointRanges(ranges))
     throw new Error("This preview's breakpoint ranges overlap or leave a gap.");
   return ranges;
+};
+
+const copyJson = async (text: string) => {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
 };
 
 const localProject = (cfg: WidgetConfig): Project => ({
@@ -74,8 +82,7 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
   const trayOpen = tray !== null;
   const viewedExport = tray === "drafts" ? null : tray;
   const viewedJson = viewedExport?.json ?? null;
-  const { setPopover: watchAttachments } = usePopoverRef();
-  const nativeAttachments = typeof cfg.host.showPopover === "function";
+  // Kept here because the toolbar unmounts while the widget is hidden.
   const [railFocus, setRailFocus] = useState("qa-rail-comment");
   const [project, setProject] = useState<Project | null>(null);
   const [pins, setPins] = useState(() => {
@@ -85,9 +92,10 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
       return true;
     }
   });
-  const [attachId, setAttachId] = useState<string | null>(null);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
+  const noteError = (e: unknown) =>
+    setError(e instanceof Error ? e.message : "The request could not finish. Your drafts are kept.");
   const [busy, setBusy] = useState(false);
   const [submittedCount, setSubmittedCount] = useState(0);
   const [submitting, setSubmitting] = useState(false);
@@ -122,14 +130,7 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
       focusComment();
     },
   });
-  function noteError(e: unknown) {
-    setError(
-      e instanceof Error
-        ? e.message
-        : "The request could not finish. Your drafts are kept.",
-    );
-  }
-  const focusPanel = useCallback((...selectors: string[]) => {
+  const focusPanel = (...selectors: string[]) => {
     requestAnimationFrame(() => {
       for (const selector of selectors) {
         const target = cfg.shadow.querySelector<HTMLElement>(selector);
@@ -139,26 +140,27 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
         }
       }
     });
-  }, []);
-  function focusList(item: Annotation | null) {
+  };
+  const focusComment = () => focusPanel("#qa-comment");
+  const focusList = (item: Annotation | null) => {
     const draft = item && `[data-draft-id="${item.id}"] button`;
     focusPanel(
       ...(draft ? [draft] : []),
       `.${toolbarStyles.qaRail} button[tabindex="0"]`,
       `.${styles.launcher}`,
     );
-  }
-  function leaveEditor() {
+  };
+  const leaveEditor = () => {
     focusList(editRef.current);
     setError("");
     dispatch({ type: "leaveEditor" });
-  }
+  };
   const togglePanel = (next: boolean) => {
     dispatch({ type: "panel", open: next });
     focusPanel(next ? `.${toolbarStyles.qaRail} button[tabindex="0"]` : `.${styles.launcher}`);
   };
 
-  function togglePins() {
+  const togglePins = () => {
     const next = !pins;
     setPins(next);
     try {
@@ -166,20 +168,20 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
     } catch {
       /* Keep the choice in this tab. */
     }
-  }
+  };
   useEffect(() => {
     if (!tray || !open || mode !== "list") return;
-    function outside(event: PointerEvent) {
+    const outside = (event: PointerEvent) => {
       if (!event.composedPath().includes(cfg.host)) setTray(null);
-    }
-    function escape(event: KeyboardEvent) {
+    };
+    const escape = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented || event.isComposing ||
           !event.composedPath().includes(cfg.host)) return;
       event.preventDefault();
       if (event.repeat) return;
       setTray(null);
       focusPanel("#qa-rail-drafts", "#qa-rail-more");
-    }
+    };
     document.addEventListener("pointerdown", outside);
     document.addEventListener("keydown", escape);
     return () => {
@@ -187,13 +189,7 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
       document.removeEventListener("keydown", escape);
     };
   }, [cfg.host, mode, open, tray]);
-  function focusComment() {
-    requestAnimationFrame(() => {
-      cfg.shadow.getElementById("qa-comment")?.focus();
-    });
-  }
-  const load = () => {
-    setError("");
+  useEffect(() => {
     let next: Project;
     try {
       next = localProject(cfg);
@@ -213,9 +209,6 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
       noteError(error);
       setReady(false);
     }
-  };
-  useEffect(() => {
-    load();
   }, []);
   const selectTarget = (node: Element, point: Point | undefined, sameTarget: boolean) => {
     if (!project) return;
@@ -256,7 +249,7 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
     event.preventDefault();
     if (event.repeat) return;
 
-    const attachments = attachmentsMenu(cfg.shadow, () => setAttachId(null));
+    const attachments = attachmentsMenu(cfg.shadow);
     if (attachments.isOpen) {
       attachments.close();
       focusPanel(attachments.opener);
@@ -271,13 +264,12 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
     return () => document.removeEventListener("keydown", onEscape, true);
   }, []);
 
-  function openDraft(item: Annotation) {
-    setAttachId(null);
+  const openDraft = (item: Annotation) => {
     setStatus("");
     dispatch({ type: "openDraft", draft: item });
     setError("");
     focusComment();
-  }
+  };
   const saveDraft = () => {
     if (!edit || !edit.comment.trim()) {
       setError("Write a comment before saving.");
@@ -319,7 +311,7 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
     focusPanel("#qa-rail-comment");
   };
 
-  async function addImage(file?: File) {
+  const addImage = async (file?: File) => {
     if (!edit) return;
     const selected = edit;
     const node = resolve(selected.capture.selector);
@@ -355,7 +347,7 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
         }),
       ]);
       if (editRef.current?.id === selected.id) {
-        const attachments = attachmentsMenu(cfg.shadow, () => setAttachId(null));
+        const attachments = attachmentsMenu(cfg.shadow);
         if ((file || attachments.isOpen) && image !== selected.screenshot) imageFocus.current = selected.id;
         if (!file && attachments.isOpen) {
           attachments.close();
@@ -381,7 +373,7 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
       clearTimeout(timer);
       setBusy(false);
     }
-  }
+  };
   const viewFeedback = () => {
     if (!project || !ready) return;
     setError("");
@@ -494,7 +486,7 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
   };
   const railNotice = !trayOpen ? error : "";
   const undoNotice = removed && (
-    <div className={styles.undoRemove} data-motion="item">
+    <div className={styles.undoRemove}>
       <span id="qa-draft-removed" role="status">Draft removed</span>
       <button
         id="qa-undo-remove"
@@ -518,7 +510,7 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
         hover={picker.hover}
         edit={edit}
         onOpenDraft={openDraft}
-        {...drawing.overlay}
+        {...drawing}
       />
       {open && (
         <aside aria-label={name}>
@@ -545,7 +537,7 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
             onHide={() => togglePanel(false)}
           />
           {dockedList && !trayOpen && (undoNotice || railNotice) && (
-            <div className={styles.railStatus} data-motion="surface">
+            <div className={styles.railStatus} data-motion="status">
               {undoNotice}
               {railNotice && (
                 <div className={`${styles.panelStatus} ${styles.hasError}`}>
@@ -568,10 +560,9 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
                 setStatus("");
                 focusPanel("#qa-drafts-panel");
               }}
-              canCopy={canComment && draftCount > 0}
+              canSend={canComment && draftCount > 0}
               onCopy={() => void copyFeedback()}
               onSubmit={cfg.connection && (() => void submitFeedback())}
-              canSubmit={canComment && draftCount > 0}
               submitting={submitting}
               submittedCount={submittedCount}
               undoNotice={undoNotice}
@@ -580,23 +571,17 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
                 breakpoint: bp,
                 width: view.width,
                 busy,
-                nativeAttachments,
-                attachId,
-                watchAttachments,
-                setAttachId,
                 setEdit: (item) => dispatch({ type: "change", edit: () => item }),
                 startDrawing,
                 addImage,
                 onImageLoad: scrollToAttachedImage,
                 saveDraft,
               } : null}
-              savedComment={Boolean(edit && shown.some((item) => item.id === edit.id))}
-              busy={busy}
+              savedComment={Boolean(edit && pageDraftIds.has(edit.id))}
               error={error || (dockedList && viewedExport?.copyFailed
                 ? "Couldn’t copy automatically. Copy the selected text."
                 : "")}
               status={status}
-              onRetry={() => void load()}
               openDraft={openDraft}
               deleteDraft={deleteDraft}
               reselect={reselect}
@@ -606,16 +591,14 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
           )}
         </aside>
       )}
-      {(!open) && !picking && mode !== "draw" && (
+      {!open && !picking && mode !== "draw" && (
         <button
           className={`${styles.primary} ${styles.launcher}`}
           disabled={busy}
           aria-label={`Open ${name}`}
-          aria-expanded={open}
           aria-keyshortcuts={mode === "list" ? toolbarShortcut : undefined}
-          data-motion="surface"
-          data-motion-key="dock"
-          onClick={() => togglePanel(!open)}
+          data-motion="dock"
+          onClick={() => togglePanel(true)}
         >
           {logo ? <img src={logo} alt="" /> : <MessageSquareText size={16} aria-hidden="true" />}
           <span className={styles.launcherName}>

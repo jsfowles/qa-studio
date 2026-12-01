@@ -36,13 +36,8 @@
   overflow-y: hidden;
 }
 .empty {
-  padding: var(--qa-space-lg) var(--qa-space-md);
-  text-align: center;
+  padding: var(--qa-space-sm) 0;
   color: var(--qa-muted);
-}
-
-.empty button {
-  margin-top: var(--qa-space-md);
 }
 .draftList {
   list-style: none;
@@ -155,7 +150,7 @@
   font: 400 var(--qa-text-sm) / var(--qa-leading-sm) var(--qa-font-mono);
   overflow-wrap: anywhere;
 }
-.panelEdit:has(:global(#qa-attachments):is(:popover-open, :not([popover], [hidden]))) {
+.panelEdit:has(:global(#qa-attachments):popover-open) {
   --composer-opacity: var(--qa-dimmed);
   background-color: var(--qa-line);
 }
@@ -212,10 +207,6 @@
 .draftsTray .panelBody {
   padding: var(--qa-space-md);
 }
-.draftsTray .empty {
-  padding: var(--qa-space-sm) 0;
-  text-align: start;
-}
 .draftsTray[hidden] {
   display: none;
 }
@@ -233,8 +224,6 @@
   padding: var(--qa-space-lg);
 
   > svg { color: var(--qa-ok); }
-  h2, p { margin: 0; }
-  h2 { font-size: inherit; }
   p { color: var(--qa-muted); }
   [role="alert"] { grid-column: 1 / -1; color: var(--qa-danger); }
 }

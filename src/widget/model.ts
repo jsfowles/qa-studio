@@ -156,11 +156,6 @@ export function breakpointAt(project: Pick<Project, "breakpoints">, width: numbe
   if (!result) throw new Error("No breakpoint matches this width.");
   return result;
 }
-export function scopeLabel(bp: Breakpoint) {
-  return `${bp.label} only (${bp.min}${
-    bp.max === null ? "+ px" : ` to ${bp.max - 1}px`
-  })`;
-}
 
 type ScopedComment = Pick<Annotation, "targets"> & { capture: Pick<Capture, "breakpoint"> };
 

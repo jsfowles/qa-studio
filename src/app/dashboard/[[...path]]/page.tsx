@@ -101,11 +101,6 @@ const Dashboard = async ({ params, searchParams }: Props) => {
     ({ ticket: r.session, pr: "#" + r.session, branch: "Branch only", none: "" })[
       sessionKind(r.session)
     ];
-  const chevron = (
-    <span className={s.chevron}>
-      <ChevronRight />
-    </span>
-  );
   return (
     <div className={s.dashboard}>
       <div className={s.bar}>
@@ -363,7 +358,9 @@ const Dashboard = async ({ params, searchParams }: Props) => {
                                   </span>
                                 </>
                               )}
-                              {chevron}
+                              <span className={s.chevron}>
+                                <ChevronRight />
+                              </span>
                             </Link>
                           );
                         })}

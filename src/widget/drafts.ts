@@ -10,7 +10,7 @@ import {
   type Project,
 } from "./model";
 import { capturePageUrl, short } from "./capture";
-import { roundPrompt } from "./hand-off-prompt";
+import { roundPrompt } from "./round-prompt";
 
 const sameSnapshot = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -34,15 +34,6 @@ const readSaved = (raw: string | null): Annotation[] => {
     throw new Error("Saved comments could not be read. Your drafts are kept.");
   }
   return drafts;
-};
-
-export const copyJson = async (text: string) => {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    return false;
-  }
 };
 
 type DraftStoreOptions = {
@@ -229,13 +220,14 @@ export class DraftStore {
     }
     const { batch, ...header } = parsed.data;
     const prompt = roundPrompt(batch.annotations);
-    const text = JSON.stringify({ ...header, prompt, batch }, null, 2);
+    const file = { ...header, prompt, batch };
+    const text = JSON.stringify(file, null, 2);
     if (new TextEncoder().encode(text).byteLength > feedbackFileLimit) {
       throw new Error(
         "This export exceeds 25 MB. Remove some attached images or comments, then copy again. Your drafts are kept.",
       );
     }
-    return { text, annotations };
+    return { text, file, annotations };
   }
 
   /** Forgets the drafts a round carried, on every page of this preview. */

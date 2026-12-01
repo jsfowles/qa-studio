@@ -1,7 +1,6 @@
 import { database } from "./database";
-import { roundPrompt } from "@/widget/hand-off-prompt";
+import { roundPrompt } from "@/widget/round-prompt";
 import type { Annotation, FeedbackFile } from "@/widget/model";
-
 
 export type Round = {
   id: string;
@@ -31,8 +30,7 @@ export const listRounds = (project?: string) => database()<Round[]>`
     WHERE (${project ?? null}::text IS NULL OR r.project=${
   project ?? null
 }) ORDER BY r.created_at DESC,r.number DESC`;
-export type ReviewComment = Annotation & { image: boolean };
-export const roundComments = async (id: string): Promise<ReviewComment[]> => {
+export const roundComments = async (id: string): Promise<(Annotation & { image: boolean })[]> => {
   const rows = await database()`
     SELECT c.annotation, s.comment_id IS NOT NULL AS image
     FROM qa_comments c LEFT JOIN qa_screenshots s ON s.round_id=c.round_id AND s.comment_id=c.id
@@ -63,7 +61,7 @@ const loadRound = async <S>(id: string, images: boolean, shot: (type: string, im
     ${images ? db`s.image` : db`octet_length(s.image)`} AS image
     FROM qa_comments c LEFT JOIN qa_screenshots s ON s.round_id=c.round_id AND s.comment_id=c.id
     WHERE c.round_id=${id} ORDER BY c.position`;
-  const { prompt: _stored, ...metadata } = row.export as FeedbackFile & { prompt?: string };
+  const metadata = row.export as FeedbackFile;
   const annotations = items.map((r) =>
     ordered({ ...(r.annotation as Annotation), screenshot: r.image === null ? null : shot(r.content_type, r.image) }, commentKeys)
   );

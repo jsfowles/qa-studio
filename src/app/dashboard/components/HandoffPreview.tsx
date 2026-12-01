@@ -171,7 +171,7 @@ export const HandoffPreview = ({
         ref={dialog}
         className={s.sheet}
         aria-labelledby={`handoff-${id}`}
-        {...({ closedby: "any" } as object)}
+        closedby="any"
       >
         <header className={s.head}>
           <div>

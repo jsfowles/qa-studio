@@ -14,19 +14,16 @@ type ReviewPanelProps = {
   pageDraftIds: ReadonlySet<string>;
   viewedJson: string | null;
   onBackToDrafts: () => void;
-  canCopy: boolean;
+  canSend: boolean;
   onCopy: () => void;
   onSubmit?: () => void;
-  canSubmit: boolean;
   submitting: boolean;
   submittedCount: number;
   undoNotice: ReactNode;
   editor: CommentEditorProps | null;
   savedComment: boolean;
-  busy: boolean;
   error: string;
   status: string;
-  onRetry: () => void;
   openDraft: (item: Annotation) => void;
   deleteDraft: (item: Annotation) => void;
   reselect: () => void;
@@ -42,19 +39,16 @@ export const ReviewPanel = ({
   pageDraftIds,
   viewedJson,
   onBackToDrafts,
-  canCopy,
+  canSend,
   onCopy,
   onSubmit,
-  canSubmit,
   submitting,
   submittedCount,
   undoNotice,
   editor,
   savedComment,
-  busy,
   error,
   status,
-  onRetry,
   openDraft,
   deleteDraft,
   reselect,
@@ -83,8 +77,7 @@ export const ReviewPanel = ({
       <section
         className={`${styles.panel} ${styles.draftsTray}`}
         aria-label="JSON export"
-        data-motion="surface"
-        data-motion-key="panel"
+        data-motion="panel"
       >
         <header className={styles.panelHead}>
           <h2>JSON export</h2>
@@ -100,7 +93,7 @@ export const ReviewPanel = ({
             onFocus={(event) => event.currentTarget.select()}
           />
         </div>
-        <footer className={styles.editActions} data-motion="item">
+        <footer className={styles.editActions}>
           <button type="button" className={sharedStyles.primary} onClick={onCopy}>
             <Copy size={16} aria-hidden="true" />
             Copy JSON
@@ -109,7 +102,6 @@ export const ReviewPanel = ({
         {panelNotice && (
           <div
             className={error ? `${sharedStyles.panelStatus} ${sharedStyles.hasError}` : sharedStyles.panelStatus}
-            data-motion="item"
           >
             <p role={error ? "alert" : "status"}>{panelNotice}</p>
           </div>
@@ -120,7 +112,7 @@ export const ReviewPanel = ({
 
   return (
     <div
-      // Separate elements, so the one being left keeps its contents while it fades out.
+      // A new element, so the panel fades in when it switches between drafts and a comment.
       key={dockedList ? "drafts" : "comment"}
       className={dockedList ? `${styles.panel} ${styles.draftsTray}` : `${styles.panel} ${styles.panelEdit}`}
       id={dockedList ? "qa-drafts-panel" : "qa-comment-panel"}
@@ -128,11 +120,10 @@ export const ReviewPanel = ({
       hidden={dockedList && !trayOpen}
       role={dockedList ? "region" : undefined}
       aria-label={dockedList ? "Drafts" : undefined}
-      data-motion="surface"
-      data-motion-key="panel"
+      data-motion="panel"
     >
       {editor ? (
-        <header className={styles.panelHead} data-motion="item">
+        <header className={styles.panelHead}>
           <h2>{savedComment ? "Edit comment" : "Add comment"}</h2>
           <button type="button" className={styles.back} onClick={reselect}>
             <MousePointer2 size={16} aria-hidden="true" />
@@ -140,12 +131,12 @@ export const ReviewPanel = ({
           </button>
         </header>
       ) : (
-        <header className={styles.panelHead} data-motion="item">
+        <header className={styles.panelHead}>
           <h2>Drafts {loaded && <span>{drafts.length}</span>}</h2>
           <button
             type="button"
             className={sharedStyles.iconButton}
-            disabled={!canCopy}
+            disabled={!canSend}
             aria-label="Copy JSON"
             title="Copy JSON"
             onClick={onCopy}
@@ -158,7 +149,6 @@ export const ReviewPanel = ({
         {!loaded && (
           <div className={styles.empty}>
             <p>Loading review tools…</p>
-            {error && <button onClick={onRetry}>Retry settings</button>}
           </div>
         )}
         {loaded && dockedList && (
@@ -168,7 +158,7 @@ export const ReviewPanel = ({
               {drafts.map((item, i) => {
                 const onPage = pageDraftIds.has(item.id);
                 return (
-                  <li key={item.id} data-draft-id={item.id} data-motion="item">
+                  <li key={item.id} data-draft-id={item.id}>
                     <span
                       className={`${styles.number} ${sharedStyles[`priority_${item.priority}`]}`}
                       role="img"
@@ -209,11 +199,11 @@ export const ReviewPanel = ({
         {editor && <CommentEditor {...editor} />}
       </div>
       {loaded && dockedList && onSubmit && (
-        <footer className={styles.editActions} data-motion="item">
+        <footer className={styles.editActions}>
           <button
             className={sharedStyles.primary}
             type="button"
-            disabled={!canSubmit || submitting}
+            disabled={!canSend || submitting}
             onClick={onSubmit}
           >
             {submitting ? "Submitting…" : "Submit QA"}
@@ -221,7 +211,7 @@ export const ReviewPanel = ({
         </footer>
       )}
       {editor && (
-        <footer className={styles.editActions} data-motion="item">
+        <footer className={styles.editActions}>
           {savedComment && (
             <button
               type="button"
@@ -232,7 +222,7 @@ export const ReviewPanel = ({
               Remove
             </button>
           )}
-          <button type="button" className={styles.cancelEdit} disabled={busy} onClick={leaveEditor} aria-keyshortcuts="Escape">
+          <button type="button" className={styles.cancelEdit} disabled={editor.busy} onClick={leaveEditor} aria-keyshortcuts="Escape">
             Cancel <kbd aria-hidden="true">Esc</kbd>
           </button>
           <button
@@ -241,7 +231,7 @@ export const ReviewPanel = ({
             form="qa-comment-form"
             aria-keyshortcuts="Meta+Enter Control+Enter"
             title="Save comment (Cmd or Ctrl + Enter)"
-            disabled={busy}
+            disabled={editor.busy}
           >
             Save comment
           </button>
@@ -250,7 +240,6 @@ export const ReviewPanel = ({
       {panelNotice && (!dockedList || trayOpen) && (
         <footer
           className={error ? `${sharedStyles.panelStatus} ${sharedStyles.hasError}` : sharedStyles.panelStatus}
-          data-motion="item"
         >
           <p role={error ? "alert" : "status"}>{panelNotice}</p>
         </footer>

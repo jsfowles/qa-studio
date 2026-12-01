@@ -32,9 +32,8 @@ export const sessionLabel = (r: Round) =>
   ];
 export const branchPullsUrl = (project: string, branch: string) =>
   `https://github.com/${project}/pulls?q=${encodeURIComponent(`is:pr head:${branch}`)}`;
-export const sessionPath = (r: Round) => projectPath(r.project) + "/" + r.session;
 export const roundPath = (round: Round, latest: Round) =>
-  sessionPath(round) + (round.id === latest.id ? "" : `?round=${round.number}`);
+  `${projectPath(round.project)}/${round.session}${round.id === latest.id ? "" : `?round=${round.number}`}`;
 // Rounds arrive newest first, so the first pull request title found is the latest.
 export const sessionTitle = (group: Round[]) =>
   group.find((r) => r.pr_title)?.pr_title ?? sessionLabel(group[0]);
@@ -49,11 +48,14 @@ export const splitComment = (text: string) => {
       .next().value?.segment ?? text;
   return { title: first.trim(), body: text.slice(first.length).trim() };
 };
-export const handoffInstructions = (
-  round: { project: string; ref: string; session: string; number: number },
-  branch: string | undefined,
-  preview: string
-) => {
+export const handoffInstructions = (round: {
+  project: string;
+  ref: string;
+  session: string;
+  number: number;
+  feedback: { project: { branch?: string; previewUrl: string } };
+}) => {
+  const { branch, previewUrl } = round.feedback.project;
   const pr = round.ref === "none" ? "" : `PR #${round.ref}`;
   const kind = sessionKind(round.session);
   const subject = {
@@ -63,5 +65,5 @@ export const handoffInstructions = (
     none: round.project,
   }[kind];
   const from = kind === "ticket" && pr ? `, from ${pr}` : "";
-  return `Address the feedback for ${subject}, round ${round.number}${from}. Review ${preview} at each captured viewport. Use the selectors and comments below, then verify the changes.`;
+  return `Address the feedback for ${subject}, round ${round.number}${from}. Review ${previewUrl} at each captured viewport. Use the selectors and comments below, then verify the changes.`;
 };

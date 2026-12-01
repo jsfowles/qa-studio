@@ -9,7 +9,7 @@ import {
   type Rect,
 } from "./model";
 
-export const short = (value: string | null | undefined, max = 160) =>
+export const short = (value: string | null | undefined, max: number) =>
   (value || "").replace(/\s+/g, " ").trim().slice(0, max);
 export const selectorFor = (node: Element) => {
   const bits: string[] = [];

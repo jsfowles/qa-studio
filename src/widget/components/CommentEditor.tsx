@@ -1,9 +1,10 @@
 import styles from "./CommentEditor.module.scss";
 import sharedStyles from "./Widget.module.scss";
-import { Fragment, type Ref } from "react";
+import { Fragment } from "react";
 import { ArrowUpRight, Minus, Monitor, Paperclip, RectangleHorizontal, Smartphone, Tablet, Undo2 } from "lucide-react";
 import { captureLabel, placeCapturedMark } from "@/widget/capture";
 import { MarkShape } from "./Marks";
+import { usePopoverRef } from "./ReviewToolbar";
 import { priorityNames, targetsOf, type Annotation, type Breakpoint, type DrawingTool } from "@/widget/model";
 
 const devices = [
@@ -12,15 +13,17 @@ const devices = [
   { id: "desktop", label: "Desktop", Icon: Monitor },
 ] as const;
 
+const drawingButtons = [
+  { tool: "arrow", label: "Arrow", Icon: ArrowUpRight },
+  { tool: "line", label: "Line", Icon: Minus },
+  { tool: "rectangle", label: "Rectangle", Icon: RectangleHorizontal },
+] as const;
+
 export type CommentEditorProps = {
   edit: Annotation;
   breakpoint: Breakpoint | null;
   width: number;
   busy: boolean;
-  nativeAttachments: boolean;
-  attachId: string | null;
-  watchAttachments: Ref<HTMLDivElement>;
-  setAttachId: (id: string | null) => void;
   setEdit: (item: Annotation) => void;
   startDrawing: (kind: DrawingTool) => void;
   addImage: (file?: File) => Promise<void>;
@@ -29,16 +32,12 @@ export type CommentEditorProps = {
 };
 
 /** The editor's attachments menu, for a caller that has to know it is open or close it. */
-export const attachmentsMenu = (shadow: ShadowRoot, closeFallback: () => void) => {
+export const attachmentsMenu = (shadow: ShadowRoot) => {
   const menu = shadow.getElementById("qa-attachments");
-  const native = Boolean(menu?.hasAttribute("popover"));
   return {
     opener: '[aria-controls="qa-attachments"]',
-    isOpen: Boolean(menu && (native ? menu.matches(":popover-open") : !menu.hidden)),
-    close: () => {
-      if (native) menu?.hidePopover();
-      else closeFallback();
-    },
+    isOpen: Boolean(menu?.matches(":popover-open")),
+    close: () => menu?.hidePopover(),
   };
 };
 
@@ -47,16 +46,14 @@ export const CommentEditor = ({
   breakpoint,
   width,
   busy,
-  nativeAttachments,
-  attachId,
-  watchAttachments,
-  setAttachId,
   setEdit,
   startDrawing,
   addImage,
   onImageLoad,
   saveDraft,
-}: CommentEditorProps) => (
+}: CommentEditorProps) => {
+  const { setPopover: watchAttachments } = usePopoverRef();
+  return (
   <form
     id="qa-comment-form"
     className={styles.editor}
@@ -67,9 +64,7 @@ export const CommentEditor = ({
           event.metaKey === event.ctrlKey) return;
       event.preventDefault();
       const form = event.currentTarget;
-      const attachmentsOpen = nativeAttachments
-        ? form.querySelector("#qa-attachments")?.matches(":popover-open")
-        : attachId === edit.id;
+      const attachmentsOpen = form.querySelector("#qa-attachments")?.matches(":popover-open");
       if (!busy && !attachmentsOpen && !event.repeat) form.requestSubmit();
     }}
     onSubmit={(e) => {
@@ -77,11 +72,11 @@ export const CommentEditor = ({
       saveDraft();
     }}
   >
-    <div className={styles.composerContext} data-motion="item">
+    <div className={styles.composerContext}>
       <span title={captureLabel(edit)}>{captureLabel(edit)}</span>
       <span>{breakpoint?.label || edit.capture.breakpoint.label} {width}px</span>
     </div>
-    <div className={styles.field} data-motion="item">
+    <div className={styles.field}>
       <textarea
         id="qa-comment"
         aria-label="Comment"
@@ -102,36 +97,17 @@ export const CommentEditor = ({
         placeholder="What needs changing?"
       />
     </div>
-    <div className={styles.composerTools} data-motion="item">
+    <div className={styles.composerTools}>
       <div
         className={styles.markupTools}
         role="group"
         aria-label="Markup and attachments"
       >
-        <button
-          type="button"
-          aria-label="Arrow"
-          title="Arrow"
-          onClick={() => startDrawing("arrow")}
-        >
-          <ArrowUpRight size={16} aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          aria-label="Line"
-          title="Line"
-          onClick={() => startDrawing("line")}
-        >
-          <Minus size={16} aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          aria-label="Rectangle"
-          title="Rectangle"
-          onClick={() => startDrawing("rectangle")}
-        >
-          <RectangleHorizontal size={16} aria-hidden="true" />
-        </button>
+        {drawingButtons.map(({ tool, label, Icon }) => (
+          <button key={tool} type="button" aria-label={label} title={label} onClick={() => startDrawing(tool)}>
+            <Icon size={16} aria-hidden="true" />
+          </button>
+        ))}
         <button
           type="button"
           aria-label="Undo last markup"
@@ -147,12 +123,8 @@ export const CommentEditor = ({
           type="button"
           aria-label="Attach"
           title="Attach"
-          popoverTarget={nativeAttachments ? "qa-attachments" : undefined}
+          popoverTarget="qa-attachments"
           aria-controls="qa-attachments"
-          aria-expanded={nativeAttachments ? undefined : attachId === edit.id}
-          onClick={nativeAttachments ? undefined : () =>
-            setAttachId(attachId === edit.id ? null : edit.id)
-          }
         >
           <Paperclip size={16} aria-hidden="true" />
           <span className={styles.attachLabel}>Attach</span>
@@ -161,9 +133,8 @@ export const CommentEditor = ({
       <div
         id="qa-attachments"
         className={styles.imageTools}
-        popover={nativeAttachments ? "auto" : undefined}
-        ref={nativeAttachments ? watchAttachments : undefined}
-        hidden={!nativeAttachments && attachId !== edit.id}
+        popover="auto"
+        ref={watchAttachments}
         role="group"
         aria-label="Attachments"
       >
@@ -206,7 +177,7 @@ export const CommentEditor = ({
         </div>
       </div>
     </div>
-    <div id="qa-scope" className={styles.scopeFields} data-motion="item">
+    <div id="qa-scope" className={styles.scopeFields}>
       <fieldset className={styles.targetTools}>
         <legend>Applies to</legend>
         <div className={styles.deviceChoices}>
@@ -274,7 +245,7 @@ export const CommentEditor = ({
         </div>
       </fieldset>
     </div>
-    <div className={styles.composerPriority} data-motion="item">
+    <div className={styles.composerPriority}>
       <span id="qa-priority">Priority</span>
       <div className={styles.priorityTools} role="group" aria-labelledby="qa-priority">
         {(["low", "medium", "high"] as const).map((value) => (
@@ -292,7 +263,7 @@ export const CommentEditor = ({
       </div>
     </div>
     {edit.screenshot && (
-      <figure id="qa-image-preview" className={styles.imagePreview} tabIndex={-1} data-motion="item">
+      <figure id="qa-image-preview" className={styles.imagePreview} tabIndex={-1}>
         <CapturePreview
           item={edit}
           onLoad={onImageLoad}
@@ -316,7 +287,8 @@ export const CommentEditor = ({
       </figure>
     )}
   </form>
-);
+  );
+};
 
 const CapturePreview = ({
   item,

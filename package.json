@@ -7,9 +7,10 @@
     "dev": "vite --config vite.widget.config.ts --host 127.0.0.1",
     "build": "npm run build:widget && next build",
     "typecheck": "tsc --noEmit",
+    "knip": "knip",
     "test": "vitest run",
     "test:widget": "node scripts/check-widget.mjs",
-    "build:widget": "vite build --config vite.widget.config.ts && mkdir -p public && cp dist/standalone/qa-studio.js public/qa-studio.js",
+    "build:widget": "vite build --config vite.widget.config.ts && mkdir -p public && cp dist/embed/qa-studio.js public/qa-studio.js",
     "dev:dashboard": "npm run build:widget && next dev",
     "start": "next start"
   },
@@ -26,6 +27,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "html-to-image": "^1.11.13",
+    "knip": "^6.49.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "sass": "^1.108.2",
@@ -44,5 +46,20 @@
     "lucide-react": "1.72.0",
     "next": "16.4.6",
     "postgres": "^4.1.1"
+  },
+  "knip": {
+    "entry": [
+      "scripts/*.mjs"
+    ],
+    "project": [
+      "src/**/*.{ts,tsx,scss}",
+      "scripts/**/*.mjs",
+      "tests/**/*.ts"
+    ],
+    "vite": {
+      "config": [
+        "vite.widget.config.ts"
+      ]
+    }
   }
 }

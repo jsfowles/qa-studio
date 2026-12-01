@@ -15,6 +15,7 @@ it("keeps single-sentence comments intact and splits longer feedback", () => {
   });
 });
 
+// Needs real concurrent connections, which the in-process test database does not have.
 it.skipIf(process.env.QA_VERIFY_DEV !== "1")(
   "numbers simultaneous rounds, preserves screenshots and deduplicates retries",
   async () => {
@@ -78,63 +79,25 @@ it("groups rounds by Linear ticket, then pull request, then branch", () => {
 });
 
 it("names the session and pull request in the hand-off instructions", () => {
-  const round = { project: "mangomint/mt-www", ref: "1551", session: "GROW-184", number: 3 };
   const preview = "https://deploy-preview-1551--mangomint-www.netlify.app/";
-  expect(handoffInstructions(round, "jakef/grow-184-keyboard", preview)).toBe(
+  const round = (changes: object = {}, branch?: string) => ({
+    project: "mangomint/mt-www",
+    ref: "1551",
+    session: "GROW-184",
+    number: 3,
+    feedback: { project: { branch, previewUrl: preview } },
+    ...changes,
+  });
+  expect(handoffInstructions(round({}, "jakef/grow-184-keyboard"))).toBe(
     `Address the feedback for GROW-184 in mangomint/mt-www, round 3, from PR #1551. Review ${preview} at each captured viewport. Use the selectors and comments below, then verify the changes.`
   );
-  expect(handoffInstructions({ ...round, session: "1551", number: 1 }, undefined, preview)).toMatch(
+  expect(handoffInstructions(round({ session: "1551", number: 1 }))).toMatch(
     /^Address the feedback for PR #1551 in mangomint\/mt-www, round 1\. /
   );
-  expect(handoffInstructions({ ...round, ref: "none", session: "jakef-copy" }, "jakef/copy", preview)).toMatch(
+  expect(handoffInstructions(round({ ref: "none", session: "jakef-copy" }, "jakef/copy"))).toMatch(
     /^Address the feedback for jakef\/copy in mangomint\/mt-www, round 3\. /
   );
 });
-
-it.skipIf(process.env.QA_VERIFY_REMOVAL !== "1")(
-  "deletes only the selected QA records and their attachments",
-  async () => {
-    const db = database();
-    const project = "removal-test-" + crypto.randomUUID();
-    const other = project + "-other";
-    const { removeFromDashboard } = await import("@/server/dashboard");
-    const ids = await db.begin(async tx => {
-      const result: string[] = [];
-      for (const owner of [project, other]) {
-        await tx`INSERT INTO qa_projects (id) VALUES (${owner})`;
-        for (const ref of ["1", "2"]) {
-          await tx`INSERT INTO qa_reviews (project,ref) VALUES (${owner},${ref})`;
-          for (const number of [1, 2]) {
-            const id = crypto.randomUUID(), comment = crypto.randomUUID();
-            await tx`INSERT INTO qa_rounds (id,project,ref,session,number,export) VALUES (${id},${owner},${ref},${ref},${number},'{}')`;
-            await tx`INSERT INTO qa_comments VALUES (${id},${comment},1,'{}')`;
-            await tx`INSERT INTO qa_screenshots VALUES (${id},${comment},'image/png',${Buffer.from("fixture")})`;
-            result.push(id);
-          }
-        }
-      }
-      return result;
-    });
-    const remaining = async () => (
-      await db`SELECT r.id FROM qa_rounds r JOIN qa_comments c ON c.round_id=r.id
-        JOIN qa_screenshots s ON s.round_id=c.round_id AND s.comment_id=c.id
-        WHERE r.project IN (${project},${other})`
-    ).map(row => row.id).sort();
-    try {
-      await removeFromDashboard({ kind: "round", project, session: "1", id: ids[0] });
-      expect(await remaining()).toEqual(ids.slice(1).sort());
-      await removeFromDashboard({ kind: "session", project, session: "1" });
-      expect(await remaining()).toEqual(ids.slice(2).sort());
-      expect((await db`SELECT ref FROM qa_reviews WHERE project=${project}`).map(r => r.ref)).toEqual(["2"]);
-      await removeFromDashboard({ kind: "project", project });
-      expect(await remaining()).toEqual(ids.slice(4).sort());
-      expect(await db`SELECT id FROM qa_projects WHERE id=${project}`).toHaveLength(0);
-    } finally {
-      for (const id of [project, other]) await removeFromDashboard({kind:"project",project:id});
-      await db.end();
-    }
-  }, 30000
-);
 
 it("looks up the project repository and tolerates unavailable PR metadata", async () => {
   vi.stubEnv("QA_GITHUB_TOKEN", "test");

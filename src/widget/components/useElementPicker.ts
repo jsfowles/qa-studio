@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useState } from "react";
-import { resolve, visible } from "./capture";
-import type { Point } from "./model";
+import { resolve, visible } from "@/widget/capture";
+import type { Point } from "@/widget/model";
 
 type PickerOptions = {
   host: HTMLElement;
