@@ -1,3 +1,4 @@
+import { issueImagePass } from "./auth";
 import { database } from "./database";
 import { projectBrief } from "./projects";
 import { roundPrompt } from "@/widget/round-prompt";
@@ -66,19 +67,30 @@ const loadRound = async <S>(id: string, images: boolean, shot: (type: string, im
   const annotations = items.map((r) =>
     ordered({ ...(r.annotation as Annotation), screenshot: r.image === null ? null : shot(r.content_type, r.image) }, commentKeys)
   );
-  const round = { ...metadata, batch: { ...metadata.batch, annotations } };
   return {
+    id,
     project: row.project as string,
     ref: row.ref as string,
     session: row.session as string,
     number: row.number as number,
-    feedback: tidy({ ...round, prompt: roundPrompt(round, projectBrief(row.project)) }),
+    feedback: tidy({ ...metadata, batch: { ...metadata.batch, annotations } }),
   };
 };
 export const roundExport = (id: string) =>
   loadRound(id, true, (type, image) => "data:" + type + ";base64," + Buffer.from(image as Buffer).toString("base64"));
 export const roundPreview = (id: string) =>
   loadRound(id, false, (type, bytes): ScreenshotInfo => ({ type, bytes: Number(bytes) }));
+/** The prompt that hands a round to a coding agent. `origin` is where this dashboard is served. */
+export const handoffPrompt = async (
+  { id, project, feedback }: { id: string; project: string; feedback: Parameters<typeof roundPrompt>[0] },
+  origin: string,
+) => {
+  const pass = feedback.batch.annotations.some((item) => item.screenshot) ? await issueImagePass(id) : "";
+  return roundPrompt(feedback, {
+    brief: projectBrief(project),
+    imageLink: (comment) => `${origin}/dashboard/image/${id}/${comment}?pass=${pass}`,
+  });
+};
 export const isRepository = (project: string) =>
   /^[a-z0-9][a-z0-9-]*\/(?!\.{1,2}$)[a-z0-9._-]+$/i.test(project);
 const github = async (path: string) => {

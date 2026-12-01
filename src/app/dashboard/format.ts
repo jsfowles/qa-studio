@@ -46,22 +46,3 @@ export const splitComment = (text: string) => {
       .next().value?.segment ?? text;
   return { title: first.trim(), body: text.slice(first.length).trim() };
 };
-export const handoffInstructions = (round: {
-  project: string;
-  ref: string;
-  session: string;
-  number: number;
-  feedback: { project: { branch?: string; previewUrl: string } };
-}) => {
-  const { branch, previewUrl } = round.feedback.project;
-  const pr = round.ref === "none" ? "" : `PR #${round.ref}`;
-  const kind = sessionKind(round.session);
-  const subject = {
-    ticket: `${round.session} in ${round.project}`,
-    pr: `${pr} in ${round.project}`,
-    branch: `${branch ?? round.session} in ${round.project}`,
-    none: round.project,
-  }[kind];
-  const from = kind === "ticket" && pr ? `, from ${pr}` : "";
-  return `Address the feedback for ${subject}, round ${round.number}${from}. Review ${previewUrl} at each captured viewport. Use the selectors and comments below, then verify the changes.`;
-};

@@ -1,23 +1,27 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { hasSession } from "@/server/auth";
 import { database } from "@/server/database";
-import { handoffInstructions } from "./format";
-import { roundExport, roundPreview, removeFromDashboard, type Removal } from "@/server/dashboard";
+import { handoffPrompt, roundExport, roundPreview, removeFromDashboard, type Removal } from "@/server/dashboard";
+
+const origin = async () => {
+  const sent = await headers();
+  return sent.get("origin") ?? `https://${sent.get("host")}`;
+};
 
 export const handoffText = async (id: string, kind: "JSON" | "Prompt") => {
   if (!(await hasSession())) throw new Error("Sign in to copy a round.");
-  const round = await roundExport(id);
+  const round = await (kind === "Prompt" ? roundPreview(id) : roundExport(id));
   if (!round) throw new Error("Round not found.");
-  const json = JSON.stringify(round.feedback, null, 2);
-  return kind === "Prompt" ? handoffInstructions(round) + "\n\n" + json : json;
+  return kind === "Prompt" ? handoffPrompt(round, await origin()) : JSON.stringify(round.feedback, null, 2);
 };
 
 export const handoffPreview = async (id: string) => {
   if (!(await hasSession())) throw new Error("Sign in to preview a round.");
   const round = await roundPreview(id);
   if (!round) throw new Error("Round not found.");
-  return { instructions: handoffInstructions(round), feedback: round.feedback };
+  return { prompt: await handoffPrompt(round, await origin()), feedback: round.feedback };
 };
 
 export const markHandedOff = async (id: string) => {

@@ -35,11 +35,14 @@ const promptMarkup = (mark: Mark, viewport: Frame) => {
 
 const imageKinds = { upload: "uploaded reference", capture: "capture of the element" };
 
-const promptComment = (item: PromptComment, index: number) => {
+type ImageLink = (comment: string) => string;
+
+const promptComment = (item: PromptComment, index: number, imageLink?: ImageLink) => {
   const { capture, marks } = item;
   const { rect, viewport } = capture;
+  const where = imageLink ? `at ${imageLink(item.id)}` : `in the round data at .batch.annotations[${index}].screenshot`;
   const image = item.screenshot
-    ? `${item.imageType ? imageKinds[item.imageType] : "kind not recorded"}, in the round data at .batch.annotations[${index}].screenshot`
+    ? `${item.imageType ? imageKinds[item.imageType] : "kind not recorded"}, ${where}`
     : "none";
   return [
     `<comment n="${index + 1}" id="${item.id.slice(0, 8)}" priority="${item.priority}">`,
@@ -62,11 +65,22 @@ const promptComment = (item: PromptComment, index: number) => {
 };
 
 /**
- * The instructions for a coding agent that travel with a round's JSON when it is handed off.
- * The dashboard supplies the project's brief. The widget has none, so briefs stay out of its public script.
+ * The instructions for a coding agent when a round is handed off.
+ * The widget's prompt travels inside the round's JSON, so it points at that JSON for images.
+ * The dashboard's prompt is pasted by itself: it adds the project's brief and a link to each image,
+ * and leaves out the lines about a data file. Briefs stay out of the widget's public script.
  */
-export const roundPrompt = ({ exportedAt, project, batch }: PromptRound, brief?: string) => {
+export const roundPrompt = (
+  { exportedAt, project, batch }: PromptRound,
+  { brief, imageLink }: { brief?: string; imageLink?: ImageLink } = {},
+) => {
   const count = batch.annotations.length;
+  const dataLine = imageLink ? "" : "Round data: not recorded\n";
+  const imageNote = !imageLink
+    ? "\n- The round data file is JSON and holds images as base64. Query it with \`jq\`. Do not read it whole. To look at an image, decode it to a temporary file outside the repository and open that file."
+    : batch.annotations.some((item) => item.screenshot)
+      ? "\n- An image line gives a link that works for a day. Download the image to a temporary file outside the repository and open that file."
+      : "";
   return `# QA round for ${project.name}
 
 A reviewer looked at a deployed preview of this project and left ${count} ${count === 1 ? "comment" : "comments"}. Fix the comments you can in this repository, and report on every comment. Nobody can answer questions while you work. A question goes in the report, and you carry on with the comments that do not depend on it.
@@ -76,8 +90,7 @@ Project: ${project.name} (${project.id})
 Round: ${batch.title} · id ${batch.id} · sent ${exportedAt}
 Reviewed at: ${project.previewUrl}
 Branch: ${project.branch ?? "not recorded"} · PR: ${project.pr ?? "not recorded"} · Commit: ${project.commit ?? "not recorded"} · Deploy: ${project.deploy ?? "not recorded"}
-Round data: not recorded
-Report file: not recorded
+${dataLine}Report file: not recorded
 Earlier rounds in this session: none recorded
 </round>
 
@@ -94,8 +107,7 @@ Each comment below has the reviewer's words and what the widget captured when th
 - The viewport width is a measurement. The Mobile, Tablet or Desktop label next to it comes from the widget and may not match this project's breakpoints. Go by the width.
 - "Applies to" is the scope the reviewer chose. Widths written in the comment outrank it. Both outrank the captured width.
 - Most comments have no marks and no image. An arrow or line with two anchors points at the relationship between those two elements, usually the gap or the alignment. An uploaded image shows the wanted result. A captured image shows what the reviewer saw.
-- The capture is static. When a comment is about hover, focus, typing, an open or collapsed state, scrolling, pinning or animation, the captured box shows the resting state only.
-- The round data file is JSON and holds images as base64. Query it with \`jq\`. Do not read it whole. To look at an image, decode it to a temporary file outside the repository and open that file.
+- The capture is static. When a comment is about hover, focus, typing, an open or collapsed state, scrolling, pinning or animation, the captured box shows the resting state only.${imageNote}
 
 ## Before you edit
 
@@ -203,7 +215,7 @@ Checks: <command> <pass or fail, with the failing lines>
 Check a box only for a verified fix or for "no change". Every unchecked line carries its reason. List the comments in the round's order and use the round's numbers.
 
 <comments>
-${batch.annotations.map(promptComment).join("\n\n")}
+${batch.annotations.map((item, index) => promptComment(item, index, imageLink)).join("\n\n")}
 </comments>
 
 Start with step 1 under "Before you edit".`;

@@ -93,7 +93,7 @@ export const HandoffPreview = ({
   const [tab, setTab] = useState<Kind>("Prompt");
   const [preview, setPreview] = useState<Preview | null>(null);
   const [failed, setFailed] = useState(false);
-  const [folds, setFolds] = useState<Record<Kind, Set<string>>>({ Prompt: new Set(), JSON: new Set() });
+  const [folds, setFolds] = useState(new Set<string>());
 
   const open = async () => {
     dialog.current?.showModal();
@@ -102,7 +102,7 @@ export const HandoffPreview = ({
     try {
       const loaded = await handoffPreview(id);
       const comments = loaded.feedback.batch.annotations.map((_, i) => `batch.annotations.${i}`);
-      setFolds({ Prompt: new Set(["project", ...comments]), JSON: new Set(comments.slice(1)) });
+      setFolds(new Set(comments.slice(1)));
       setPreview(loaded);
     } catch {
       setFailed(true);
@@ -130,15 +130,14 @@ export const HandoffPreview = ({
 
   const toggle = (path: string) =>
     setFolds((all) => {
-      const next = new Set(all[tab]);
+      const next = new Set(all);
       if (!next.delete(path)) next.add(path);
-      return { ...all, [tab]: next };
+      return next;
     });
 
-  const json = (numbered: boolean) =>
-    preview && (
-      <div className={s.code} data-numbered={numbered}>
-        {toLines(preview.feedback, folds[tab]).map((line, i) => (
+  const json = preview && (
+      <div className={s.code} data-numbered="true">
+        {toLines(preview.feedback, folds).map((line, i) => (
           <div key={i} className={s.line} style={{ "--depth": line.depth } as CSSProperties}>
             {line.fold ? (
               <button
@@ -157,8 +156,6 @@ export const HandoffPreview = ({
       </div>
     );
 
-  const url = preview?.feedback.project.previewUrl;
-  const [before, after] = url && preview ? preview.instructions.split(url) : [preview?.instructions, undefined];
   const copied = status === `${tab} copied`;
 
   return (
@@ -209,24 +206,12 @@ export const HandoffPreview = ({
           ) : !preview ? (
             <p className={s.loading}>Loading…</p>
           ) : tab === "Prompt" ? (
-            <>
-              <section className={s.instructions}>
-                <h2>Instructions</h2>
-                <p>
-                  {before}
-                  {after !== undefined && (
-                    <>
-                      <a href={url}>{url}</a>
-                      {after}
-                    </>
-                  )}
-                </p>
-              </section>
-              <h2 className={s.caption}>Round {number} JSON, follows the instructions</h2>
-              {json(false)}
-            </>
+            <section className={s.instructions}>
+              <h2>Instructions</h2>
+              <pre>{preview.prompt}</pre>
+            </section>
           ) : (
-            json(true)
+            json
           )}
         </div>
         <footer className={s.foot}>

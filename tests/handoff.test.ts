@@ -4,11 +4,14 @@ const mocks = vi.hoisted(() => ({
   query: vi.fn(),
   refresh: vi.fn(),
   round: vi.fn(),
+  preview: vi.fn(),
+  prompt: vi.fn(),
 }));
 vi.mock("@/server/auth", () => ({ hasSession: mocks.session }));
 vi.mock("@/server/database", () => ({ database: () => mocks.query }));
-vi.mock("@/server/dashboard", () => ({ roundExport: mocks.round }));
+vi.mock("@/server/dashboard", () => ({ roundExport: mocks.round, roundPreview: mocks.preview, handoffPrompt: mocks.prompt }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.refresh }));
+vi.mock("next/headers", () => ({ headers: async () => new Headers({ origin: "https://qa.example" }) }));
 import { handoffText, markHandedOff } from "@/app/dashboard/actions";
 beforeEach(() => vi.clearAllMocks());
 it("requires sign-in before changing a round", async () => {
@@ -29,17 +32,20 @@ it("checks the session before reading an export", async () => {
   expect(mocks.round).not.toHaveBeenCalled();
 });
 
-it("copies the same export with or without the agent instructions", async () => {
+it("copies the round's JSON, or the prompt by itself without loading images", async () => {
   mocks.session.mockResolvedValue(true);
   const feedback = {
     project: { previewUrl: "https://example.test" },
     batch: { annotations: [{ screenshot: "data:image/png;base64,YQ==" }] },
   };
   mocks.round.mockResolvedValue({ project: "org/site", ref: "42", session: "42", number: 2, feedback });
-  const json = JSON.stringify(feedback, null, 2);
-  expect(await handoffText("round", "JSON")).toBe(json);
-  const prompt = await handoffText("round", "Prompt");
-  expect(prompt).toContain("PR #42 in org/site, round 2");
-  expect(prompt.split("\n\n")).toEqual([expect.any(String), json]);
+  expect(await handoffText("round", "JSON")).toBe(JSON.stringify(feedback, null, 2));
+
+  const preview = { id: "round", project: "org/site", feedback };
+  mocks.preview.mockResolvedValue(preview);
+  mocks.prompt.mockResolvedValue("# QA round for site");
+  expect(await handoffText("round", "Prompt")).toBe("# QA round for site");
+  expect(mocks.prompt).toHaveBeenCalledWith(preview, "https://qa.example");
+  expect(mocks.round).toHaveBeenCalledOnce();
   expect(mocks.query).not.toHaveBeenCalled();
 });

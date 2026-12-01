@@ -188,22 +188,12 @@
     line-height: 16px;
     font-weight: 600;
   }
-  p {
-    max-width: 62ch;
-  }
-  a {
-    color: var(--qa-select);
-    font-family: var(--qa-font-mono);
-    font-size: 12px;
+  pre {
+    margin: 0;
+    font: 12px/20px var(--qa-font-mono);
+    white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
-}
-.caption {
-  margin: 24px 4px 8px;
-  color: var(--qa-muted);
-  font-size: 11px;
-  line-height: 16px;
-  font-weight: 600;
 }
 .code {
   counter-reset: line;

@@ -58,6 +58,36 @@ export const startSession = async (user: { subject: string; email: string; name:
 
 export const endSession = async () => (await cookies()).delete(cookieName);
 
+const imageAudience = "qa-studio-round-images";
+
+/** A day-long pass to one round's images, for the links in a hand-off prompt. */
+export const issueImagePass = async (round: string) => {
+  const config = getAuthConfig();
+  if (!config) throw new Error("QA Studio sign-in is not configured.");
+  return new SignJWT({ round })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuer(issuer)
+    .setAudience(imageAudience)
+    .setExpirationTime("24h")
+    .sign(config.secret);
+};
+
+export const hasImagePass = async (pass: string | null, round: string) => {
+  const config = getAuthConfig();
+  if (!config || !pass) return false;
+  try {
+    const { payload } = await jwtVerify(pass, config.secret, {
+      issuer,
+      audience: imageAudience,
+      algorithms: ["HS256"],
+      requiredClaims: ["exp"],
+    });
+    return payload.round === round;
+  } catch {
+    return false;
+  }
+};
+
 /** The signed-in reviewer, for the dashboard and for granting a preview. */
 export const sessionUser = async () => {
   const config = getAuthConfig();

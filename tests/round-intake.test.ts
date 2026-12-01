@@ -1,13 +1,17 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { GET as readImage } from "@/app/dashboard/image/[round]/[comment]/route";
 import { POST as sendRound } from "@/app/api/qa-submissions/route";
 import { PUT as sendImage } from "@/app/api/qa-submissions/[round]/images/[comment]/route";
 import { database } from "@/server/database";
-import { listRounds, removeFromDashboard, roundComments, roundExport } from "@/server/dashboard";
+import { handoffPrompt, listRounds, removeFromDashboard, roundComments, roundExport, roundPreview } from "@/server/dashboard";
 import { exchangeCode, issueCode } from "@/server/preview-access";
 import { attachImage, receiveRound } from "@/server/round-intake";
 import { pngImage, preview, widgetExport } from "./support/export";
 import { startTestDatabase } from "./support/postgres";
+
+// Nobody is signed in to the dashboard in these tests.
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
 
 const reviewer = { name: "Sam Reviewer", email: "sam@example.com" };
 const noPulls = { forBranch: async () => null, details: async () => null };
@@ -90,31 +94,49 @@ it("keeps an image sent with its comment", async () => {
   expect((await roundExport(receipt!.id))?.feedback.batch.annotations[0].screenshot).toBe(pngImage);
 });
 
-it("hands off a round with its project's brief and where to find each image", async () => {
+it("hands off a round with its project's brief and a day-long link to each image", async () => {
   const project = "mangomint/mt-grove";
   const sent = widgetExport({ project, branch: "main", comments: ["Match this reference.", "No image here."], screenshot: pngImage });
   sent.batch.annotations[0].imageType = "upload";
   sent.batch.annotations[1].screenshot = null;
 
-  const receipt = await receiveRound(sent, { project, origin: preview }, reviewer, noPulls);
-  const prompt = (await roundExport(receipt!.id))?.feedback.prompt;
+  const { id } = (await receiveRound(sent, { project, origin: preview }, reviewer, noPulls))!;
+  const round = (await roundPreview(id))!;
+  const prompt = await handoffPrompt(round, "https://qa.example");
 
+  expect(round.feedback).not.toHaveProperty("prompt");
   expect(prompt).toContain("left 2 comments.");
   expect(prompt).toContain(`Round: mt-www feedback · id ${sent.batch.id} · sent ${sent.exportedAt}`);
   expect(prompt).toContain("Branch: main · PR: not recorded");
   expect(prompt).toContain("<project_brief>\nStack: Astro 7, GSAP, Lenis.");
-  expect(prompt).toContain("Image: uploaded reference, in the round data at .batch.annotations[0].screenshot");
+  expect(prompt).not.toMatch(/Round data|jq/);
+  expect(prompt).toContain("- An image line gives a link that works for a day.");
   expect(prompt).toContain("Image: none");
+
+  const image = `https://qa.example/dashboard/image/${id}/${sent.batch.annotations[0].id}`;
+  const link = prompt.match(/Image: uploaded reference, at (\S+)/)?.[1];
+  expect(link).toContain(`${image}?pass=`);
+  const read = (url: string, round = id) =>
+    readImage(new Request(url), { params: Promise.resolve({ round, comment: sent.batch.annotations[0].id }) });
+  const found = await read(link!);
+  expect(found.status).toBe(200);
+  expect(Buffer.from(await found.arrayBuffer())).toEqual(pngBytes);
+  expect((await read(image)).status).toBe(401);
+  expect((await read(`${image}?pass=not-a-pass`)).status).toBe(401);
+
+  // A pass opens the images of its own round only.
+  const other = (await receiveRound(widgetExport({ project, comments: ["Another round."], screenshot: pngImage }), { project, origin: preview }, reviewer, noPulls))!;
+  expect((await read(link!, other.id)).status).toBe(401);
 });
 
-it("says in the prompt when a project has no brief", async () => {
+it("leaves image instructions out of a round with no images, and says when a project has no brief", async () => {
   const { project, from } = fresh();
 
-  const receipt = await receiveRound(widgetExport({ project }), from, reviewer, noPulls);
+  const { id } = (await receiveRound(widgetExport({ project }), from, reviewer, noPulls))!;
+  const prompt = await handoffPrompt((await roundPreview(id))!, "https://qa.example");
 
-  expect((await roundExport(receipt!.id))?.feedback.prompt).toContain(
-    "<project_brief>\nNo project brief is included with this round.\n</project_brief>",
-  );
+  expect(prompt).toContain("<project_brief>\nNo project brief is included with this round.\n</project_brief>");
+  expect(prompt).not.toMatch(/Round data|jq|image line gives a link|pass=/);
 });
 
 it("adds an image that arrives after its comment, from the reviewer who sent the round", async () => {

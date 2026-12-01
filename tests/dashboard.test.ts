@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { handoffInstructions, projectPath, resolveDashboardPath, splitComment } from "@/app/dashboard/format";
+import { projectPath, resolveDashboardPath, splitComment } from "@/app/dashboard/format";
 import { database } from "@/server/database";
 import { githubDetails, pullForBranch, roundExport } from "@/server/dashboard";
 import { receiveRound, sessionKey } from "@/server/round-intake";
@@ -76,27 +76,6 @@ it("groups rounds by Linear ticket, then pull request, then branch", () => {
   expect(sessionKey("jakef/pricing-copy", undefined, null)).toBe("jakef-pricing-copy");
   expect(sessionKey("release/v2-2026", undefined, null)).toBe("release-v2-2026");
   expect(sessionKey(undefined, undefined, null)).toBe("none");
-});
-
-it("names the session and pull request in the hand-off instructions", () => {
-  const preview = "https://deploy-preview-1551--mangomint-www.netlify.app/";
-  const round = (changes: object = {}, branch?: string) => ({
-    project: "mangomint/mt-www",
-    ref: "1551",
-    session: "GROW-184",
-    number: 3,
-    feedback: { project: { branch, previewUrl: preview } },
-    ...changes,
-  });
-  expect(handoffInstructions(round({}, "jakef/grow-184-keyboard"))).toBe(
-    `Address the feedback for GROW-184 in mangomint/mt-www, round 3, from PR #1551. Review ${preview} at each captured viewport. Use the selectors and comments below, then verify the changes.`
-  );
-  expect(handoffInstructions(round({ session: "1551", number: 1 }))).toMatch(
-    /^Address the feedback for PR #1551 in mangomint\/mt-www, round 1\. /
-  );
-  expect(handoffInstructions(round({ ref: "none", session: "jakef-copy" }, "jakef/copy"))).toMatch(
-    /^Address the feedback for jakef\/copy in mangomint\/mt-www, round 3\. /
-  );
 });
 
 it("looks up the project repository and tolerates unavailable PR metadata", async () => {
