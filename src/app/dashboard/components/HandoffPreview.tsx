@@ -1,8 +1,8 @@
 "use client";
 import { Check, ChevronRight, Copy, Eye, Image as ImageIcon, X } from "lucide-react";
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { ScreenshotInfo } from "@/server/dashboard";
-import { handoffPreview } from "@/app/dashboard/actions";
+import { handoffPreview, handoffText } from "@/app/dashboard/actions";
 import { splitComment } from "@/app/dashboard/format";
 import s from "./HandoffPreview.module.scss";
 
@@ -74,38 +74,60 @@ const toLines = (v: unknown, folds: Set<string>, depth = 0, key?: string, comma 
   ];
 };
 
+/** Copies text that is still loading. The clipboard write starts during the click, which Safari requires. */
+export const writeClipboard = async (text: Promise<string>) => {
+  if (typeof ClipboardItem !== "undefined" && navigator.clipboard.write) {
+    const blob = text.then((value) => new Blob([value], { type: "text/plain" }));
+    await navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]);
+  } else {
+    await navigator.clipboard.writeText(await text);
+  }
+};
+
+/** The round's prompt and JSON, or one comment's when `comment` is given. */
 export const HandoffPreview = ({
   id,
   number,
   meta,
-  busy,
-  status,
-  onCopy,
+  comment,
 }: {
   id: string;
   number: number;
   meta: ReactNode;
-  busy: boolean;
-  status: string;
-  onCopy: (kind: Kind) => void;
+  comment?: { id: string; n: number };
 }) => {
   const dialog = useRef<HTMLDialogElement>(null);
+  const title = useId();
   const [tab, setTab] = useState<Kind>("Prompt");
   const [preview, setPreview] = useState<Preview | null>(null);
   const [failed, setFailed] = useState(false);
   const [folds, setFolds] = useState(new Set<string>());
+  const [status, setStatus] = useState("");
+  const [busy, setBusy] = useState(false);
 
   const open = async () => {
     dialog.current?.showModal();
     if (preview) return;
     setFailed(false);
     try {
-      const loaded = await handoffPreview(id);
-      const comments = loaded.feedback.batch.annotations.map((_, i) => `batch.annotations.${i}`);
-      setFolds(new Set(comments.slice(1)));
+      const loaded = await handoffPreview(id, comment?.id);
+      const comments = "batch" in loaded.json ? loaded.json.batch.annotations : [];
+      setFolds(new Set(comments.map((_, i) => `batch.annotations.${i}`).slice(1)));
       setPreview(loaded);
     } catch {
       setFailed(true);
+    }
+  };
+
+  const copy = async (kind: Kind) => {
+    setBusy(true);
+    try {
+      await writeClipboard(handoffText(id, kind, comment?.id));
+      setStatus(`${kind} copied`);
+    } catch {
+      setStatus("Copy failed. Try again.");
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -137,7 +159,7 @@ export const HandoffPreview = ({
 
   const json = preview && (
       <div className={s.code} data-numbered="true">
-        {toLines(preview.feedback, folds).map((line, i) => (
+        {toLines(preview.json, folds).map((line, i) => (
           <div key={i} className={s.line} style={{ "--depth": line.depth } as CSSProperties}>
             {line.fold ? (
               <button
@@ -160,19 +182,26 @@ export const HandoffPreview = ({
 
   return (
     <>
-      <button type="button" className={s.open} onClick={open}>
-        <Eye />
-        Preview prompt and JSON
-      </button>
-      <dialog
-        ref={dialog}
-        className={s.sheet}
-        aria-labelledby={`handoff-${id}`}
-        closedby="any"
-      >
+      {comment ? (
+        <button
+          type="button"
+          className={s.peek}
+          onClick={open}
+          aria-label={`Preview comment ${comment.n} prompt and JSON`}
+          title="Preview prompt and JSON"
+        >
+          <Eye aria-hidden="true" />
+        </button>
+      ) : (
+        <button type="button" className={s.open} onClick={open}>
+          <Eye />
+          Preview prompt and JSON
+        </button>
+      )}
+      <dialog ref={dialog} className={s.sheet} aria-labelledby={title} closedby="any">
         <header className={s.head}>
           <div>
-            <h1 id={`handoff-${id}`}>Hand off round {number}</h1>
+            <h1 id={title}>{comment ? `Comment ${comment.n} · Round ${number}` : `Hand off round ${number}`}</h1>
             <p>{meta}</p>
           </div>
           <form method="dialog">
@@ -194,7 +223,7 @@ export const HandoffPreview = ({
             className={s.copy}
             data-copied={copied}
             disabled={busy || !preview}
-            onClick={() => onCopy(tab)}
+            onClick={() => copy(tab)}
           >
             {copied ? <Check /> : <Copy />}
             {copied ? "Copied" : `Copy ${tab === "Prompt" ? "prompt" : "JSON"}`}

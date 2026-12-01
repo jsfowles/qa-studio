@@ -84,11 +84,14 @@ export const roundPreview = (id: string) =>
 export const handoffPrompt = async (
   { id, project, feedback }: { id: string; project: string; feedback: Parameters<typeof roundPrompt>[0] },
   origin: string,
+  only?: string,
 ) => {
-  const pass = feedback.batch.annotations.some((item) => item.screenshot) ? await issueImagePass(id) : "";
+  const images = feedback.batch.annotations.some((item) => item.screenshot && (!only || item.id === only));
+  const pass = images ? await issueImagePass(id) : "";
   return roundPrompt(feedback, {
     brief: projectBrief(project),
     imageLink: (comment) => `${origin}/dashboard/image/${id}/${comment}?pass=${pass}`,
+    only,
   });
 };
 export const isRepository = (project: string) =>

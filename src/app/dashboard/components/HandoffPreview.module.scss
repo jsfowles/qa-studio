@@ -16,6 +16,15 @@
     color: var(--qa-select);
   }
 }
+.peek {
+  @include tokens.round-button;
+  margin: -6px -8px 0 0;
+  &:hover {
+    border-color: color-mix(in srgb, var(--qa-select) 40%, transparent);
+    background: var(--qa-fill);
+    color: var(--qa-select);
+  }
+}
 .sheet {
   box-sizing: border-box;
   width: min(620px, 100% - 32px);

@@ -30,6 +30,7 @@ import {
 } from "@/app/dashboard/format";
 import { RemoveItem } from "@/app/dashboard/components/RemoveItem";
 import { Handoff } from "@/app/dashboard/components/Handoff";
+import { HandoffPreview } from "@/app/dashboard/components/HandoffPreview";
 import { SentTime } from "@/app/dashboard/components/SentTime";
 import s from "./page.module.scss";
 
@@ -283,6 +284,18 @@ const Dashboard = async ({ params, searchParams }: Props) => {
                           </a>
                         )}
                       </div>
+                      <HandoffPreview
+                        id={active.id}
+                        number={active.number}
+                        comment={{ id: item.id, n: i + 1 }}
+                        meta={[
+                          shortName(active.project),
+                          sessionKind(active.session) !== "branch" && sessionLabel(active),
+                          `${i + 1} of ${plural(comments.length, "comment")}`,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      />
                     </article>
                   );
                 })}

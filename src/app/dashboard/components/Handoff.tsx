@@ -2,7 +2,7 @@
 import { Check, Clipboard } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { handoffText, markHandedOff } from "@/app/dashboard/actions";
-import { HandoffPreview } from "./HandoffPreview";
+import { HandoffPreview, writeClipboard } from "./HandoffPreview";
 import s from "./Handoff.module.scss";
 
 export const Handoff = ({
@@ -25,13 +25,7 @@ export const Handoff = ({
   const copy = async (kind: "JSON" | "Prompt") => {
     setBusy(true);
     try {
-      if (typeof ClipboardItem !== "undefined" && navigator.clipboard.write) {
-        // Start the clipboard write during the click while the export is loading.
-        const blob = handoffText(id, kind).then((text) => new Blob([text], { type: "text/plain" }));
-        await navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]);
-      } else {
-        await navigator.clipboard.writeText(await handoffText(id, kind));
-      }
+      await writeClipboard(handoffText(id, kind));
       setStatus(`${kind} copied`);
     } catch {
       setStatus("Copy failed. Try again.");
@@ -86,7 +80,7 @@ export const Handoff = ({
           {handed ? "Handoff confirmed" : "Confirm handoff"}
         </button>
       </div>
-      <HandoffPreview id={id} number={number} meta={meta} busy={busy} status={status} onCopy={copy} />
+      <HandoffPreview id={id} number={number} meta={meta} />
     </aside>
   );
 };

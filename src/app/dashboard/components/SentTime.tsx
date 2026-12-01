@@ -7,7 +7,8 @@ const subscribe = () => () => {};
 export const SentTime = ({ at }: { at: string }) => {
   const local = useSyncExternalStore(subscribe, () => true, () => false);
   return (
-    <time dateTime={at}>
+    // Node and browsers word the UTC fallback differently, so hydration keeps the server's text until the local time replaces it.
+    <time dateTime={at} suppressHydrationWarning>
       {new Intl.DateTimeFormat("en-US", {
         month: "short",
         day: "numeric",

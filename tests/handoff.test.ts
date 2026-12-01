@@ -36,7 +36,7 @@ it("copies the round's JSON, or the prompt by itself without loading images", as
   mocks.session.mockResolvedValue(true);
   const feedback = {
     project: { previewUrl: "https://example.test" },
-    batch: { annotations: [{ screenshot: "data:image/png;base64,YQ==" }] },
+    batch: { annotations: [{ id: "c1", screenshot: "data:image/png;base64,YQ==" }] },
   };
   mocks.round.mockResolvedValue({ project: "org/site", ref: "42", session: "42", number: 2, feedback });
   expect(await handoffText("round", "JSON")).toBe(JSON.stringify(feedback, null, 2));
@@ -45,7 +45,21 @@ it("copies the round's JSON, or the prompt by itself without loading images", as
   mocks.preview.mockResolvedValue(preview);
   mocks.prompt.mockResolvedValue("# QA round for site");
   expect(await handoffText("round", "Prompt")).toBe("# QA round for site");
-  expect(mocks.prompt).toHaveBeenCalledWith(preview, "https://qa.example");
+  expect(mocks.prompt).toHaveBeenCalledWith(preview, "https://qa.example", undefined);
   expect(mocks.round).toHaveBeenCalledOnce();
   expect(mocks.query).not.toHaveBeenCalled();
+});
+
+it("copies one comment's JSON or prompt when a comment is named", async () => {
+  mocks.session.mockResolvedValue(true);
+  const annotation = { id: "c1", screenshot: "data:image/png;base64,YQ==" };
+  const feedback = { project: { previewUrl: "https://example.test" }, batch: { annotations: [annotation] } };
+  mocks.round.mockResolvedValue({ project: "org/site", feedback });
+  mocks.preview.mockResolvedValue({ id: "round", project: "org/site", feedback });
+  mocks.prompt.mockResolvedValue("# QA round for site");
+
+  expect(await handoffText("round", "JSON", "c1")).toBe(JSON.stringify(annotation, null, 2));
+  await handoffText("round", "Prompt", "c1");
+  expect(mocks.prompt).toHaveBeenCalledWith(expect.anything(), "https://qa.example", "c1");
+  await expect(handoffText("round", "JSON", "missing")).rejects.toThrow("Comment not found");
 });

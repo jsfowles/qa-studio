@@ -1,16 +1,6 @@
+@use "../../../styles/tokens";
 .trigger {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  border: 1px solid var(--qa-rim);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--qa-surface) 60%, transparent);
-  color: var(--qa-muted);
-  cursor: pointer;
-  transition: color 150ms, background-color 150ms, border-color 150ms;
+  @include tokens.round-button;
 
   &:hover,
   &:has(+ :popover-open) {

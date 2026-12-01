@@ -124,6 +124,13 @@ it("hands off a round with its project's brief and a day-long link to each image
   expect((await read(image)).status).toBe(401);
   expect((await read(`${image}?pass=not-a-pass`)).status).toBe(401);
 
+  // One comment handed off alone keeps its number in the round, and needs no pass without an image.
+  const second = await handoffPrompt(round, "https://qa.example", sent.batch.annotations[1].id);
+  expect(second).toContain("left 1 comment.");
+  expect(second).toContain(`<comment n="2" id="${sent.batch.annotations[1].id.slice(0, 8)}"`);
+  expect(second).not.toContain('<comment n="1"');
+  expect(second).not.toMatch(/pass=|image line gives a link/);
+
   // A pass opens the images of its own round only.
   const other = (await receiveRound(widgetExport({ project, comments: ["Another round."], screenshot: pngImage }), { project, origin: preview }, reviewer, noPulls))!;
   expect((await read(link!, other.id)).status).toBe(401);

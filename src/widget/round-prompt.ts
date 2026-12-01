@@ -72,13 +72,15 @@ const promptComment = (item: PromptComment, index: number, imageLink?: ImageLink
  */
 export const roundPrompt = (
   { exportedAt, project, batch }: PromptRound,
-  { brief, imageLink }: { brief?: string; imageLink?: ImageLink } = {},
+  { brief, imageLink, only }: { brief?: string; imageLink?: ImageLink; only?: string } = {},
 ) => {
-  const count = batch.annotations.length;
+  // One comment can be handed off alone. It keeps its number in the round, so the report still matches.
+  const shown = batch.annotations.flatMap((item, index) => (!only || item.id === only ? [{ item, index }] : []));
+  const count = shown.length;
   const dataLine = imageLink ? "" : "Round data: not recorded\n";
   const imageNote = !imageLink
     ? "\n- The round data file is JSON and holds images as base64. Query it with \`jq\`. Do not read it whole. To look at an image, decode it to a temporary file outside the repository and open that file."
-    : batch.annotations.some((item) => item.screenshot)
+    : shown.some(({ item }) => item.screenshot)
       ? "\n- An image line gives a link that works for a day. Download the image to a temporary file outside the repository and open that file."
       : "";
   return `# QA round for ${project.name}
@@ -215,7 +217,7 @@ Checks: <command> <pass or fail, with the failing lines>
 Check a box only for a verified fix or for "no change". Every unchecked line carries its reason. List the comments in the round's order and use the round's numbers.
 
 <comments>
-${batch.annotations.map((item, index) => promptComment(item, index, imageLink)).join("\n\n")}
+${shown.map(({ item, index }) => promptComment(item, index, imageLink)).join("\n\n")}
 </comments>
 
 Start with step 1 under "Before you edit".`;

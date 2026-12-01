@@ -10,18 +10,24 @@ const origin = async () => {
   return sent.get("origin") ?? `https://${sent.get("host")}`;
 };
 
-export const handoffText = async (id: string, kind: "JSON" | "Prompt") => {
-  if (!(await hasSession())) throw new Error("Sign in to copy a round.");
-  const round = await (kind === "Prompt" ? roundPreview(id) : roundExport(id));
+// The round's JSON, or one comment's when a comment is named.
+const pick = <T extends { feedback: { batch: { annotations: { id: string }[] } } }>(round: T | null, comment?: string) => {
   if (!round) throw new Error("Round not found.");
-  return kind === "Prompt" ? handoffPrompt(round, await origin()) : JSON.stringify(round.feedback, null, 2);
+  const json = comment ? round.feedback.batch.annotations.find((item) => item.id === comment) : round.feedback;
+  if (!json) throw new Error("Comment not found.");
+  return { round, json };
 };
 
-export const handoffPreview = async (id: string) => {
+export const handoffText = async (id: string, kind: "JSON" | "Prompt", comment?: string) => {
+  if (!(await hasSession())) throw new Error("Sign in to copy a round.");
+  const { round, json } = pick(await (kind === "Prompt" ? roundPreview(id) : roundExport(id)), comment);
+  return kind === "Prompt" ? handoffPrompt(round, await origin(), comment) : JSON.stringify(json, null, 2);
+};
+
+export const handoffPreview = async (id: string, comment?: string) => {
   if (!(await hasSession())) throw new Error("Sign in to preview a round.");
-  const round = await roundPreview(id);
-  if (!round) throw new Error("Round not found.");
-  return { prompt: await handoffPrompt(round, await origin()), feedback: round.feedback };
+  const { round, json } = pick(await roundPreview(id), comment);
+  return { prompt: await handoffPrompt(round, await origin(), comment), json };
 };
 
 export const markHandedOff = async (id: string) => {
