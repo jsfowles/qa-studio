@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
-import { projectPath, resolveDashboardPath, splitComment } from "@/app/dashboard/format";
+import { overview, projectPath, resolveDashboardPath, splitComment } from "@/app/dashboard/format";
 import { database } from "@/server/database";
-import { githubDetails, pullForBranch, roundExport } from "@/server/dashboard";
+import { githubDetails, pullForBranch, roundExport, type Round } from "@/server/dashboard";
 import { receiveRound, sessionKey } from "@/server/round-intake";
 
 it("keeps single-sentence comments intact and splits longer feedback", () => {
@@ -115,4 +115,30 @@ it("finds the pull request a branch opened", async () => {
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
   }
+});
+
+it("shapes the projects home from rounds listed newest first", () => {
+  const round = (id: string, project: string, session: string, handed: boolean, count: number) =>
+    ({ id, number: 1, project, session, handed, count }) as Round;
+  // GROW-1's latest round is handed off, but an older one still waits; GROW-2 holds the newest waiting round.
+  const rounds = [
+    round("a", "acme/www", "GROW-1", true, 2),
+    round("b", "acme/www", "GROW-2", false, 3),
+    round("c", "acme/www", "GROW-1", false, 1),
+    round("d", "acme/app", "12", true, 4),
+    round("e", "acme/www", "12", true, 0),
+  ];
+  const view = overview([{ id: "acme/app" }, { id: "acme/www" }, { id: "acme/empty" }], rounds);
+
+  expect(view).toMatchObject({ toReview: 2, comments: 10, sessions: 4 });
+  expect(view.next?.shown.id).toBe("b");
+  const [app, www, empty] = view.projects;
+  expect(app).toMatchObject({ id: "acme/app", toReview: 0, comments: 4, waiting: [] });
+  expect(app.done.map((s) => s.shown.id)).toEqual(["d"]);
+  expect(www).toMatchObject({ toReview: 2, comments: 6 });
+  expect(www.done.map((s) => s.shown.id)).toEqual(["e"]);
+  expect(www.waiting.map((s) => [s.latest.id, s.shown.id])).toEqual([["a", "c"], ["b", "b"]]);
+  expect(empty).toMatchObject({ toReview: 0, comments: 0, waiting: [], done: [] });
+
+  expect(overview([], []).next).toBeUndefined();
 });
