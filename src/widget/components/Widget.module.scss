@@ -25,6 +25,10 @@
   -webkit-font-smoothing: antialiased;
 }
 
+:host(:popover-open)::backdrop {
+  pointer-events: none;
+}
+
 @keyframes fadeIn {
   from {
     opacity: 0;

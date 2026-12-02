@@ -53,7 +53,26 @@ const mountWidget = (opts: WidgetOptions = {}) => {
   const mount = document.createElement("div");
   mount.className = styles.widget;
   shadow.append(mount);
-  document.body.append(host);
+  const dockHost = () => {
+    const current = host.parentElement;
+    const modal = document.activeElement?.closest("dialog:modal") ??
+      (current?.matches("dialog:modal") ? current : document.querySelector("dialog:modal"));
+    const parent = modal ?? document.body;
+    if (parent === current) return;
+
+    // Native modals make the rest of the page inert. Keep the widget in the dialog
+    // and use the top layer so the dialog's transform or overflow can't clip it.
+    parent.append(host);
+    host.popover = modal ? "manual" : null;
+    if (modal) host.showPopover();
+  };
+  host.addEventListener("click", (event) => {
+    // Some dialogs treat any click outside their bounds as a backdrop click.
+    if (host.popover) event.stopPropagation();
+  });
+  dockHost();
+  document.addEventListener("focusin", dockHost);
+  document.addEventListener("close", dockHost, true);
   const cfg: WidgetConfig = {
     connection: projectId && studio ? connectProject(studio, {
       id: projectId,
@@ -76,6 +95,8 @@ const mountWidget = (opts: WidgetOptions = {}) => {
       disposed = true;
       clearInterval(timer);
       stopMotion();
+      document.removeEventListener("focusin", dockHost);
+      document.removeEventListener("close", dockHost, true);
       host.remove();
       if (window.QAStudio === api) delete window.QAStudio;
       queueMicrotask(() => root.unmount());
@@ -87,6 +108,8 @@ const mountWidget = (opts: WidgetOptions = {}) => {
     root.render(createElement(Widget, { key: page, cfg }));
   };
   const timer = window.setInterval(() => {
+    // A dialog can also leave the DOM without firing a close event.
+    if (!host.isConnected || (host.popover && !host.parentElement?.matches("dialog:modal"))) dockHost();
     if (page !== capturePageUrl()) render();
   }, 250);
   window.QAStudio = api;

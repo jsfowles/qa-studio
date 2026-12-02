@@ -10,6 +10,12 @@ type PickerOptions = {
   onSelect: (node: Element, point: Point | undefined, sameTarget: boolean) => void;
 };
 
+const hitsBackdrop = ({ target, clientX, clientY }: MouseEvent) => {
+  if (!(target instanceof HTMLDialogElement) || !target.matches(":modal")) return false;
+  const { left, top, right, bottom } = target.getBoundingClientRect();
+  return clientX < left || clientX > right || clientY < top || clientY > bottom;
+};
+
 export const useElementPicker = ({ host, enabled, reselecting, onSelect }: PickerOptions) => {
   const [hover, setHover] = useState<Element | null>(null);
 
@@ -50,10 +56,10 @@ export const useElementPicker = ({ host, enabled, reselecting, onSelect }: Picke
     const onMove = (event: PointerEvent) => {
       const node = event.target;
       setHover(node instanceof Element && node !== document.body && node !== document.documentElement &&
-        !event.composedPath().includes(host) ? node : null);
+        !event.composedPath().includes(host) && !hitsBackdrop(event) ? node : null);
     };
     const onClick = (event: MouseEvent) => {
-      if (event.composedPath().includes(host)) return;
+      if (event.composedPath().includes(host) || hitsBackdrop(event)) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       select(event.target, { x: event.clientX + scrollX, y: event.clientY + scrollY });
