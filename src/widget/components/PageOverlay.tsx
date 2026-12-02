@@ -1,7 +1,7 @@
 import overlayStyles from "./PageOverlay.module.scss";
 import styles from "./Widget.module.scss";
 import { useCallback, useEffect, useRef, useState, type PointerEventHandler } from "react";
-import { pinPosition, placeMark, resolve, short, visible } from "@/widget/capture";
+import { backdropBox, pinPosition, placeMark, resolve, short, targetBox, visible } from "@/widget/capture";
 import { MarkShape } from "./Marks";
 import { appliesAt, priorityNames, type Annotation, type Breakpoint, type DrawingTool, type Mark } from "@/widget/model";
 
@@ -33,7 +33,7 @@ export const usePageView = (drafts: Annotation[], edit: Annotation | null) => {
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ["class", "style", "hidden", "src"],
+      attributeFilter: ["class", "style", "hidden", "src", "open"],
     });
     window.addEventListener("scroll", schedule, { capture: true, passive: true });
     window.addEventListener("resize", schedule);
@@ -74,7 +74,7 @@ type PageOverlayProps = {
   drafts: Annotation[];
   pageDraftIds: ReadonlySet<string>;
   pins: boolean;
-  hover: Element | null;
+  hover: Element | "backdrop" | null;
   edit: Annotation | null;
   tool: DrawingTool;
   stroke: Mark | null;
@@ -103,7 +103,8 @@ export const PageOverlay = ({
   onOpenDraft,
 }: PageOverlayProps) => {
   const picking = mode === "pick";
-  const rect = picking && visible(hover) ? hover.getBoundingClientRect() : null;
+  const rect = !picking ? null : hover === "backdrop" ? backdropBox() :
+    visible(hover) ? hover.getBoundingClientRect() : null;
   const draftMarks = edit && (mode === "edit" || mode === "draw") ? edit.marks : [];
   const offset = { x: view.x, y: view.y };
 
@@ -139,9 +140,9 @@ export const PageOverlay = ({
             !appliesAt(item, view.width, breakpoint)
           )
             return null;
-          const node = resolve(item.capture.selector);
-          if (!visible(node)) return null;
-          const position = pinPosition(item.capture, node.getBoundingClientRect(), view);
+          const box = targetBox(item.capture.selector);
+          if (!box) return null;
+          const position = pinPosition(item.capture, box, view);
           if (!position) return null;
           return (
             <button
@@ -167,7 +168,8 @@ export const PageOverlay = ({
         />
         <span aria-hidden="true" className={overlayStyles.targetLabel}
           style={{ left: Math.max(4, Math.min(rect.left, view.width - 164)), top: Math.max(4, rect.top - 26) }}>
-          {hover.localName} · {(!hover.childElementCount && short(hover.textContent, 32)) || "Click to comment"}
+          {hover === "backdrop" ? "::backdrop · Click to comment" :
+            `${hover.localName} · ${(!hover.childElementCount && short(hover.textContent, 32)) || "Click to comment"}`}
         </span>
         </>
       )}

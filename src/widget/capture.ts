@@ -11,6 +11,8 @@ import {
 
 export const short = (value: string | null | undefined, max: number) =>
   (value || "").replace(/\s+/g, " ").trim().slice(0, max);
+export const backdropSuffix = "::backdrop";
+export const backdropBox = () => new DOMRect(0, 0, innerWidth, innerHeight);
 export const selectorFor = (node: Element) => {
   const bits: string[] = [];
   for (let at: Element | null = node; at; at = at.parentElement) {
@@ -69,15 +71,16 @@ const nodeText = (node: Element) => {
     ""
   );
 };
-export const captureTarget = (node: Element, project: Project, point?: Point): Capture => {
-  const rect = node.getBoundingClientRect();
+export const captureTarget = (node: Element, project: Project, point?: Point, backdrop = false): Capture => {
+  const rect = backdrop ? backdropBox() : node.getBoundingClientRect();
   const label = node.id ? `${node.localName}#${node.id}` : node.localName;
-  const text = nodeText(node);
+  const text = backdrop ? "Modal backdrop" : nodeText(node);
+  const selector = selectorFor(node);
   return {
     url: capturePageUrl().slice(0, 4000),
     path: location.pathname.slice(0, 2000),
-    selector: selectorFor(node).slice(0, 8000),
-    element: short(text ? `${label}: ${text}` : label, 400),
+    selector: backdrop ? selector.slice(0, 8000 - backdropSuffix.length) + backdropSuffix : selector.slice(0, 8000),
+    element: backdrop ? short(label + backdropSuffix, 400) : short(text ? `${label}: ${text}` : label, 400),
     text: short(text, 2000),
     classes: (node.getAttribute("class") || "").slice(0, 4000),
     rect: {
@@ -118,6 +121,14 @@ export function visible(node: Element | null): node is Element {
     style.opacity !== "0"
   );
 }
+export const targetBox = (selector: string) => {
+  if (selector.endsWith(backdropSuffix)) {
+    const dialog = resolve(selector.slice(0, -backdropSuffix.length));
+    return dialog?.matches("dialog:modal") ? backdropBox() : null;
+  }
+  const node = resolve(selector);
+  return visible(node) ? node.getBoundingClientRect() : null;
+};
 export async function imageFile(file: File) {
   if (!["image/png", "image/jpeg", "image/webp"].includes(file.type))
     throw new Error("Choose a PNG, JPEG, or WebP image.");
@@ -259,9 +270,8 @@ export function placeMark(mark: Mark, item: MarkTarget): Mark | null {
   const anchors = markAnchors(mark, item);
   if (!anchors.length) return mark;
   const live = anchors.map((anchor) => {
-    const node = resolve(anchor.selector);
-    if (!visible(node)) return null;
-    const box = node.getBoundingClientRect();
+    const box = targetBox(anchor.selector);
+    if (!box) return null;
     return {
       saved: anchor.rect,
       box: {

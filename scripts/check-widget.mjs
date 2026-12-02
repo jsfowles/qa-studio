@@ -84,13 +84,14 @@ try {
       await modalPage.locator("#first").evaluate((article) => {
         article.insertAdjacentHTML("beforeend", `
           <button id="open-modal">Open popup</button>
-          <dialog style="overflow:hidden; transform:translateY(4px); padding:40px">
+          <dialog id="popup" style="overflow:hidden; transform:translateY(4px); padding:40px">
             <h2 id="modal-title">Popup heading</h2>
             <form method="dialog"><button>Close popup</button></form>
           </dialog>`);
         const dialog = article.querySelector("dialog");
         article.querySelector("#open-modal").addEventListener("click", () => dialog.showModal());
         dialog.addEventListener("click", (event) => {
+          if ("closedBy" in dialog && dialog.closedBy === "any") return;
           const { left, top, right, bottom } = dialog.getBoundingClientRect();
           if (event.clientX < left || event.clientX > right ||
               event.clientY < top || event.clientY > bottom) dialog.close();
@@ -129,8 +130,44 @@ try {
       await modalOpen.click();
       await modalComment.click();
       await modalPage.mouse.move(8, 8);
-      await expect(modalPage.locator("[data-qa-outline]")).toHaveCount(0);
+      await expect(modalPage.getByText("::backdrop · Click to comment", { exact: true })).toBeVisible();
       await modalPage.mouse.click(8, 8);
+      await expect(modalEditor).toBeFocused();
+      await expect(modal).toBeVisible();
+      await modalEditor.fill("Lighten the popup backdrop.");
+      await modalWidget.getByRole("button", { name: "Reselect", exact: true }).click();
+      await expect(modalPage.getByText("::backdrop · Click to comment", { exact: true })).toBeVisible();
+      await modalPage.mouse.click(8, 8);
+      await expect(modalEditor).toBeFocused();
+      await expect(modalEditor).toHaveValue("Lighten the popup backdrop.");
+      await modalWidget.getByRole("button", { name: "Save comment", exact: true }).click();
+      await modalWidget.getByRole("button", { name: "Drafts 2", exact: true }).click();
+      await modalWidget.getByRole("button", { name: "Copy JSON", exact: true }).click();
+      const backdropExport = await modalPage.evaluate(() => JSON.parse(window.qaCopy));
+      const backdrop = backdropExport.batch.annotations.find((item) => item.comment === "Lighten the popup backdrop.");
+      expect(backdrop.capture).toMatchObject({
+        selector: "#popup::backdrop",
+        text: "Modal backdrop",
+        rect: modalPage.viewportSize(),
+      });
+      const backdropPin = modalPage.getByRole("button", { name: /^Comment 2,.*Lighten the popup backdrop/ });
+      await expect(backdropPin).toBeVisible();
+      await modal.getByRole("button", { name: "Close popup", exact: true }).click();
+      await expect(modal).toBeHidden();
+      await expect(backdropPin).toHaveCount(0);
+      await modalOpen.click();
+      await modalPage.mouse.click(48, 8);
+      await expect(modal).toBeHidden();
+
+      await modal.evaluate((node) => node.setAttribute("closedby", "any"));
+      await modalOpen.click();
+      await modalComment.click();
+      await modalPage.mouse.click(8, 8);
+      await expect(modalEditor).toBeFocused();
+      await expect(modal).toHaveAttribute("closedby", "any");
+      await expect(modal).toBeVisible();
+      await modalPage.keyboard.press("Escape");
+      await modalPage.mouse.click(48, 8);
       await expect(modal).toBeHidden();
       await modalPage.close();
 

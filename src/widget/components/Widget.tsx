@@ -19,6 +19,7 @@ import {
   type Project,
 } from "@/widget/model";
 import {
+  backdropSuffix,
   capturePageUrl,
   captureTarget,
   imageFile,
@@ -117,7 +118,7 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
     host: cfg.host,
     enabled: mode === "pick",
     reselecting: flow.reselecting,
-    onSelect: (node, point, sameTarget) => selectTarget(node, point, sameTarget),
+    onSelect: (node, point, sameTarget, backdrop) => selectTarget(node, point, sameTarget, backdrop),
   });
   const drawing = useDrawing({
     host: cfg.host,
@@ -210,13 +211,13 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
       setReady(false);
     }
   }, []);
-  const selectTarget = (node: Element, point: Point | undefined, sameTarget: boolean) => {
+  const selectTarget = (node: Element, point: Point | undefined, sameTarget: boolean, backdrop: boolean) => {
     if (!project) return;
     if (sameTarget) dispatch({ type: "sameTarget" });
     else {
       dispatch({
         type: "target",
-        capture: captureTarget(node, project, point),
+        capture: captureTarget(node, project, point, backdrop),
         id: crypto.randomUUID(),
         now: new Date().toISOString(),
       });
@@ -316,7 +317,9 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
     const selected = edit;
     const node = resolve(selected.capture.selector);
     if (!file && !visible(node)) {
-      setError("This element is no longer on the page");
+      setError(selected.capture.selector.endsWith(backdropSuffix)
+        ? "Upload an image to attach it to a backdrop comment"
+        : "This element is no longer on the page");
       return;
     }
     const rect = node?.getBoundingClientRect() || selected.capture.rect;
