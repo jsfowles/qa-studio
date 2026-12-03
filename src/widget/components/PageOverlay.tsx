@@ -105,6 +105,8 @@ export const PageOverlay = ({
   const picking = mode === "pick";
   const rect = !picking ? null : hover === "backdrop" ? backdropBox() :
     visible(hover) ? hover.getBoundingClientRect() : null;
+  const targetText = rect && hover && hover !== "backdrop" && !hover.childElementCount
+    ? short(hover.textContent, 32) : "";
   const draftMarks = edit && (mode === "edit" || mode === "draw") ? edit.marks : [];
   const offset = { x: view.x, y: view.y };
 
@@ -160,23 +162,30 @@ export const PageOverlay = ({
         })}
       {rect && hover && (
         <>
-        <div
-          data-qa-outline
-          aria-hidden="true"
-          className={overlayStyles.targetOutline}
-          style={{ left: rect.left, top: rect.top, width: rect.width, height: rect.height }}
-        />
-        <span aria-hidden="true" className={overlayStyles.targetLabel}
-          style={{ left: Math.max(4, Math.min(rect.left, view.width - 164)), top: Math.max(4, rect.top - 26) }}>
-          {hover === "backdrop" ? "::backdrop · Click to comment" :
-            `${hover.localName} · ${(!hover.childElementCount && short(hover.textContent, 32)) || "Click to comment"}`}
-        </span>
+          <div
+            data-qa-outline
+            aria-hidden="true"
+            className={overlayStyles.targetOutline}
+            style={{ left: rect.left, top: rect.top, width: rect.width, height: rect.height }}
+          />
+          <span
+            aria-hidden="true"
+            className={overlayStyles.targetLabel}
+            style={{ left: Math.max(4, Math.min(rect.left, view.width - 164)), top: Math.max(4, rect.top - 26) }}
+          >
+            {hover === "backdrop" ? "Modal backdrop" : hover.localName}
+            {targetText && ` · ${targetText}`}
+          </span>
         </>
       )}
       {/* Always mounted so the mode change is announced; the rail's Cancel button points at it. */}
-      <p id="qa-interaction-hint" role="status" className={overlayStyles.srOnly}>
+      <p id="qa-interaction-hint" role="status" className={picking ? overlayStyles.pickHint : overlayStyles.srOnly}>
         {picking
-          ? "Select an element to comment on, or Tab to one and press Enter."
+          ? <>
+              <span className={overlayStyles.clickHint}>Click an element to comment</span>
+              <span className={overlayStyles.tapHint}>Tap an element to comment</span>
+              <span className={overlayStyles.srOnly}>. Or Tab to one and press Enter.</span>
+            </>
           : mode === "draw"
             ? tool === "rectangle"
               ? "Drag a rectangle. Hold Shift for a square."

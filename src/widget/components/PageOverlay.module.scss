@@ -31,6 +31,30 @@
   font-size: var(--qa-text-sm);
   line-height: var(--qa-leading-sm);
 }
+.pickHint {
+  position: fixed;
+  right: var(--rail-edge);
+  bottom: var(--rail-tray-bottom);
+  max-width: var(--qa-column);
+  pointer-events: none;
+  padding: var(--qa-space-sm) var(--qa-space-md);
+  border: var(--qa-border) solid var(--qa-edge);
+  border-radius: var(--qa-radius-pill);
+  background: var(--qa-surface);
+  box-shadow: var(--qa-shadow-capsule);
+  font-weight: 600;
+}
+.tapHint {
+  display: none;
+}
+@media (pointer: coarse) {
+  .clickHint {
+    display: none;
+  }
+  .tapHint {
+    display: inline;
+  }
+}
 .pin {
   position: fixed;
   pointer-events: auto;

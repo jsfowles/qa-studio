@@ -50,14 +50,19 @@ export const useElementPicker = ({ host, enabled, reselecting, onSelect }: Picke
   useEffect(() => {
     if (!enabled) return;
 
-    // Decorative text can inherit pointer-events: none from its layout container.
-    const textHits = document.createElement("style");
-    textHits.textContent = `
+    const pickerStyles = document.createElement("style");
+    pickerStyles.textContent = `
+      /* Decorative text can inherit pointer-events: none from its layout container. */
       :where(span, small, strong, em, b, i, time, label, p, h1, h2, h3, h4, h5, h6):not(:empty):not(:has(*)):not([aria-hidden="true"], [aria-hidden="true"] *) {
         pointer-events: auto !important;
       }
+      @media (any-pointer: fine) {
+        :root, :root *, :modal::backdrop {
+          cursor: crosshair !important;
+        }
+      }
     `;
-    document.head.append(textHits);
+    document.head.append(pickerStyles);
 
     let dismiss: { dialog: HTMLDialogElement; original: string } | null = null;
     let restoreTimer = 0;
@@ -111,7 +116,7 @@ export const useElementPicker = ({ host, enabled, reselecting, onSelect }: Picke
     document.addEventListener("click", onClick, true);
     document.addEventListener("keydown", onKey, true);
     return () => {
-      textHits.remove();
+      pickerStyles.remove();
       restoreDismiss();
       document.removeEventListener("pointermove", onMove, true);
       document.removeEventListener("pointerdown", onDown, true);
