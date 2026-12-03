@@ -99,14 +99,16 @@ Reviewed at: ${project.previewUrl}${source ? `\n${source}` : ""}
 ${brief ?? "No project brief is included with this round."}
 </project_brief>
 
-- Each comment below has the reviewer's words and what they clicked. Find that element in the source and make the smallest change that does what was asked.
+- Each comment below has the reviewer's words and what they clicked. Use the click to locate the issue. For repeated elements such as labels or validation messages, use the reviewer’s words and the design to identify which instances and widths share the change. State that scope before editing and check every affected instance.
 - Go by the viewport width, not the Mobile, Tablet or Desktop label.${imageNote}
 - For visual feedback that refers to Figma, inspect the exact layer or variant for each affected state before editing. Use Figma Inspect or the API to record the layer link, fill color and opacity, layer opacity, stroke color, opacity, width and alignment, and any relevant effects. Treat generated CSS as a hint.
 - Exercise each affected state in the browser at the reviewed viewport. Compare the computed styles and rendered appearance with the Figma reference. Report the expected and observed values. If you cannot inspect a layer or verify a state, leave that Figma match open and say what is missing.
+- For a reported flash, reproduce the full interaction with normal motion. Capture the transition from pointer down through focus and the first painted frames. A settled screenshot only verifies the end state.
+- For #repeat, compare the current report with the previous fix and its check. Record what that check missed and what you observed when replaying the report on the reviewed build.
 - A nudge or move of N px means the element's rendered position changes by N. Check that the property you change gives the full movement.
-- If a comment can be read two ways, pick one, and say which you picked and what the other was.
+- If the comment and design leave the affected elements or widths unclear and the choice changes the fix, state the two scopes and ask the reviewer.
 - If a comment needs a file or a decision that is not in the repository, leave it and say what you need.
-- Do not change copy, shared tokens, or anything the comment does not name. No cleanups.
+- Do not change copy, shared tokens, or elements outside the confirmed scope. No cleanups.
 - Run ${brief ? "the checks in the brief" : "the repository's checks"} once at the end. Do not commit or push.
 - Finish with one line per comment: its number, what you changed and where (file path from the repository root, old value to new value), or why you left it.${round ? `\n- If you are later asked to check these fixes on a preview and the QA Studio tools are connected, call \`get_round\` and \`check_off_comments\` with round id ${round}.` : ""}
 

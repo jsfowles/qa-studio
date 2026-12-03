@@ -152,11 +152,14 @@ it("writes the round's prompt from its project and each comment, without a proje
       "- Each comment below has the reviewer's words and what they clicked.",
     ].join("\n"),
   );
+  expect(file.prompt).toContain("check every affected instance");
+  expect(file.prompt).toContain("Capture the transition from pointer down through focus");
+  expect(file.prompt).toContain("For #repeat, compare the current report");
   expect(file.prompt).toContain("- The round data file is JSON and holds images as base64. Query it with `jq`.");
   expect(file.prompt).toContain(
     [
       "- A nudge or move of N px means the element's rendered position changes by N. Check that the property you change gives the full movement.",
-      "- If a comment can be read two ways, pick one, and say which you picked and what the other was.",
+      "- If the comment and design leave the affected elements or widths unclear and the choice changes the fix, state the two scopes and ask the reviewer.",
     ].join("\n"),
   );
   expect(file.prompt).toContain("(file path from the repository root, old value to new value)");
