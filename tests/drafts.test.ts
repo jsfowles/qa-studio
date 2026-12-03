@@ -154,6 +154,8 @@ it("writes the round's prompt from its project and each comment, without a proje
   );
   expect(file.prompt).toContain("check every affected instance");
   expect(file.prompt).toContain("Capture the transition from pointer down through focus");
+  expect(file.prompt).toContain("watch the field losing focus and the field gaining focus together");
+  expect(file.prompt).toContain("every affected field has been checked entering and leaving focus");
   expect(file.prompt).toContain("For #repeat, compare the current report");
   expect(file.prompt).toContain("- The round data file is JSON and holds images as base64. Query it with `jq`.");
   expect(file.prompt).toContain(
