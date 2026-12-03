@@ -101,6 +101,8 @@ ${brief ?? "No project brief is included with this round."}
 
 - Each comment below has the reviewer's words and what they clicked. Find that element in the source and make the smallest change that does what was asked.
 - Go by the viewport width, not the Mobile, Tablet or Desktop label.${imageNote}
+- For visual feedback that refers to Figma, inspect the exact layer or variant for each affected state before editing. Use Figma Inspect or the API to record the layer link, fill color and opacity, layer opacity, stroke color, opacity, width and alignment, and any relevant effects. Treat generated CSS as a hint.
+- Exercise each affected state in the browser at the reviewed viewport. Compare the computed styles and rendered appearance with the Figma reference. Report the expected and observed values. If you cannot inspect a layer or verify a state, leave that Figma match open and say what is missing.
 - A nudge or move of N px means the element's rendered position changes by N. Check that the property you change gives the full movement.
 - If a comment can be read two ways, pick one, and say which you picked and what the other was.
 - If a comment needs a file or a decision that is not in the repository, leave it and say what you need.
