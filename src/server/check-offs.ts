@@ -32,7 +32,7 @@ const iso = (at: Date | null) => at?.toISOString() ?? null;
 /** A round and where each of its comments stands, for an agent about to check fixes. */
 export const roundForAgent = async (id: string) => {
   const db = database();
-  // Microseconds, so a reopen straight after this read still counts as later.
+  // Preserve the database precision when the agent sends this timestamp back.
   const [round] = await db`SELECT project, session, number, export->'batch'->>'title' AS title,
     export->'project'->>'previewUrl' AS reviewed,
     to_char(now() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS fetched
@@ -85,7 +85,7 @@ export const submitCheckOffs = ({ round, fetchedAt, checkOffs }: z.infer<typeof 
       }
       const [saved] = await tx`UPDATE qa_comments SET done_at=now(), check_off=${tx.json(evidence)}
         WHERE round_id=${round} AND id=${comment} AND done_at IS NULL
-          AND (reopened_at IS NULL OR reopened_at <= ${fetchedAt}::timestamptz)
+          AND (reopened_at IS NULL OR reopened_at < ${fetchedAt}::timestamptz)
         RETURNING done_at`;
       if (saved) {
         settle({ outcome: "done", doneAt: saved.done_at.toISOString() });
@@ -98,7 +98,7 @@ export const submitCheckOffs = ({ round, fetchedAt, checkOffs }: z.infer<typeof 
       else
         settle({
           outcome: "conflict",
-          reason: "A reviewer reopened this comment after you fetched the round. It stays open.",
+          reason: "A reviewer reopened this comment. Fetch the round again before checking it off.",
           reopenedAt: iso(current.reopened_at),
         });
     }

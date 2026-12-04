@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit",
     "knip": "knip",
     "test": "vitest run",
-    "test:widget": "node scripts/check-widget.mjs",
+    "test:widget": "npm run build:widget && node scripts/check-widget.mjs",
     "build:widget": "vite build --config vite.widget.config.ts && vite build --config vite.widget.config.ts --mode round-view && mkdir -p public && cp dist/embed/qa-studio.js dist/embed/qa-round.js public/",
     "dev:dashboard": "npm run build:widget && next dev",
     "start": "next start"

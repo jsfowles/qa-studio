@@ -87,6 +87,8 @@ const targetSchema = z
     (v) => v.min === undefined || v.max === undefined || v.min <= v.max,
     "The end width must be at least the start width.",
   );
+export const imageTypes: readonly string[] = ["image/png", "image/jpeg", "image/webp"];
+const screenshotPattern = new RegExp(`^data:(?:${imageTypes.join("|")});base64,[A-Za-z0-9+/=]+$`);
 export const annotationSchema = z.object({
   id: z.uuid(),
   comment: z.string().trim().min(1).max(4000),
@@ -99,7 +101,7 @@ export const annotationSchema = z.object({
   screenshot: z
     .string()
     .max(2000000)
-    .regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/)
+    .regex(screenshotPattern)
     .nullable(),
   imageType: z.enum(["capture", "upload"]).optional(),
   imageFrame: z.object({ rect: rectSchema }).optional(),

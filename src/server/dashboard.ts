@@ -1,8 +1,10 @@
 import { issueImagePass } from "./auth";
 import type { CheckOff } from "./check-offs";
 import { database } from "./database";
+import { githubDetails, pullForBranch } from "./github";
 import { projectBrief } from "./projects";
 import { roundPrompt } from "@/widget/round-prompt";
+import { isCommentId } from "@/widget/round-view";
 import type { Annotation, FeedbackFile } from "@/widget/model";
 
 export type Round = {
@@ -25,7 +27,9 @@ export type Round = {
 };
 export const listProjects = () =>
   database()<{ id: string }[]>`SELECT id FROM qa_projects ORDER BY id`;
-export const listRounds = (project?: string) => database()<Round[]>`
+export const listRounds = (project?: string, session?: string) => {
+  const db = database();
+  return db<Round[]>`
   SELECT r.id,r.number,r.project,r.ref,r.session,r.export->'project'->>'branch' AS branch,r.export->'project'->>'previewUrl' AS preview,r.created_at::text AS created,r.handed_at IS NOT NULL AS handed,
     coalesce(r.reviewer_name,r.reviewer_email) AS reviewer,r.export->'batch'->>'title' AS title,
     c.count,c.priorities,
@@ -38,9 +42,11 @@ export const listRounds = (project?: string) => database()<Round[]>`
         'low', count(*) FILTER (WHERE annotation->>'priority'='low')
       ) AS priorities FROM qa_comments WHERE round_id=r.id
     ) c
-    WHERE (${project ?? null}::text IS NULL OR r.project=${
-  project ?? null
-}) ORDER BY r.created_at DESC,r.number DESC`;
+    WHERE true
+      ${project === undefined ? db`` : db`AND r.project=${project}`}
+      ${session === undefined ? db`` : db`AND r.session=${session}`}
+    ORDER BY r.created_at DESC,r.number DESC`;
+};
 /** A comment as the dashboard lists it. `done` is when an agent checked it off, with what the agent saw. */
 type ListedComment = Annotation & { image: boolean; done: string | null; checkOff: CheckOff | null };
 export const roundComments = async (id: string): Promise<ListedComment[]> => {
@@ -66,14 +72,20 @@ const tidy = <T extends { project: object; batch: object }>(file: T) =>
 
 // Copy carries each screenshot in full; the preview shows its type and size in place of the data.
 export type ScreenshotInfo = { type: string; bytes: number };
-const loadRound = async <S>(id: string, images: boolean, shot: (type: string, image: Buffer | number) => S) => {
+const loadRound = async <S>(id: string, images: boolean, shot: (type: string, image: Buffer | number) => S, comment?: string) => {
   const db = database();
   const [row] = await db`SELECT export - 'retryRoot' AS export, project, ref, session, number FROM qa_rounds WHERE id=${id}`;
   if (!row) return null;
-  const items = await db`SELECT c.annotation, s.content_type,
+  const commentId = comment && isCommentId(comment.toLowerCase()) ? comment : null;
+  // The prompt uses the displayed number, even for migrated rounds or after a comment was deleted.
+  const offset = comment && !images
+    ? db`(SELECT count(*)::int FROM qa_comments earlier WHERE earlier.round_id=c.round_id AND earlier.position<c.position)`
+    : db`0`;
+  const items = await db`SELECT c.annotation, s.content_type, ${offset} AS comment_offset,
     ${images ? db`s.image` : db`octet_length(s.image)`} AS image
     FROM qa_comments c LEFT JOIN qa_screenshots s ON s.round_id=c.round_id AND s.comment_id=c.id
-    WHERE c.round_id=${id} ORDER BY c.position`;
+    WHERE c.round_id=${id} ${comment ? db`AND c.id=${commentId}` : db``}
+    ORDER BY c.position`;
   const metadata = row.export as FeedbackFile;
   const annotations = items.map((r) =>
     ordered({ ...(r.annotation as Annotation), screenshot: r.image === null ? null : shot(r.content_type, r.image) }, commentKeys)
@@ -84,67 +96,27 @@ const loadRound = async <S>(id: string, images: boolean, shot: (type: string, im
     ref: row.ref as string,
     session: row.session as string,
     number: row.number as number,
+    commentOffset: Number(items[0]?.comment_offset ?? 0),
     feedback: tidy({ ...metadata, batch: { ...metadata.batch, annotations } }),
   };
 };
-export const roundExport = (id: string) =>
-  loadRound(id, true, (type, image) => "data:" + type + ";base64," + Buffer.from(image as Buffer).toString("base64"));
-export const roundPreview = (id: string) =>
-  loadRound(id, false, (type, bytes): ScreenshotInfo => ({ type, bytes: Number(bytes) }));
+export const roundExport = (id: string, comment?: string) =>
+  loadRound(id, true, (type, image) => "data:" + type + ";base64," + Buffer.from(image as Buffer).toString("base64"), comment);
+export const roundPreview = (id: string, comment?: string) =>
+  loadRound(id, false, (type, bytes): ScreenshotInfo => ({ type, bytes: Number(bytes) }), comment);
 /** The prompt that hands a round to a coding agent. `origin` is where this dashboard is served. */
 export const handoffPrompt = async (
-  { id, project, feedback }: { id: string; project: string; feedback: Parameters<typeof roundPrompt>[0] },
+  { id, project, feedback, commentOffset }: NonNullable<Awaited<ReturnType<typeof roundPreview>>>,
   origin: string,
-  only?: string,
 ) => {
-  const images = feedback.batch.annotations.some((item) => item.screenshot && (!only || item.id === only));
+  const images = feedback.batch.annotations.some((item) => item.screenshot);
   const pass = images ? await issueImagePass(id) : "";
   return roundPrompt(feedback, {
     brief: projectBrief(project),
     imageLink: (comment) => `${origin}/dashboard/image/${id}/${comment}?pass=${pass}`,
-    only,
+    commentOffset,
     round: id,
   });
-};
-export const isRepository = (project: string) =>
-  /^[a-z0-9][a-z0-9-]*\/(?!\.{1,2}$)[a-z0-9._-]+$/i.test(project);
-const github = async (path: string) => {
-  try {
-    const response = await fetch(`https://api.github.com/repos/${path}`, {
-      headers: { Authorization: `Bearer ${process.env.QA_GITHUB_TOKEN}` },
-      cache: "no-store",
-      redirect: "error",
-      signal: AbortSignal.timeout(3000),
-    });
-    return response.ok ? await response.json() : null;
-  } catch {
-    return null;
-  }
-};
-const pullDetails = (pr: { number?: unknown; title?: unknown; merged_at?: unknown } | null) =>
-  pr && typeof pr.title === "string" && pr.title.trim()
-    ? { ref: String(pr.number), title: pr.title, merged: (pr.merged_at as string | null) ?? null }
-    : null;
-export const githubDetails = async (project: string, ref: string) => {
-  if (!process.env.QA_GITHUB_TOKEN || !isRepository(project) || !/^\d+$/.test(ref)) return null;
-  const pr = pullDetails(await github(`${project}/pulls/${ref}`));
-  return pr && { title: pr.title, merged: pr.merged };
-};
-// The newest pull request opened from a branch, for rounds sent without a PR number.
-export const pullForBranch = async (project: string, branch: string, state: "open" | "all" = "all") => {
-  if (!process.env.QA_GITHUB_TOKEN || !isRepository(project)) return null;
-  const head = encodeURIComponent(`${project.split("/")[0]}:${branch}`);
-  const pulls = await github(`${project}/pulls?state=${state}&per_page=1&head=${head}`);
-  const pull = Array.isArray(pulls) ? pulls[0] : null;
-  const details = pullDetails(pull);
-  return details ? { ...details, open: pull.state === "open" } : null;
-};
-export const pullForCommit = async (project: string, commit: string) => {
-  if (!process.env.QA_GITHUB_TOKEN || !isRepository(project) || !/^[0-9a-f]{7,40}$/.test(commit)) return null;
-  const pulls = await github(`${project}/commits/${commit}/pulls?per_page=2`);
-  if (!Array.isArray(pulls) || pulls.length !== 1) return null;
-  const [pull] = pulls;
-  return pull?.state === "open" || pull?.merged_at ? pullDetails(pull) : null;
 };
 export const refreshReview = async (project: string, ref: string) => {
   const pr = await githubDetails(project, ref);

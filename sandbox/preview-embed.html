@@ -1,0 +1,30 @@
+<script data-project="mangomint/mt-www">
+  (() => {
+    const tag = document.currentScript;
+    const studio = "https://qa-studio-fawn.vercel.app";
+    const round = new URLSearchParams(location.search).get("qa-round");
+    const load = (viewer) => {
+      const script = document.createElement("script");
+      script.nonce = tag.nonce;
+      script.referrerPolicy = tag.referrerPolicy;
+      script.src = studio + (viewer ? "/qa-round.js" : "/qa-studio.js");
+      if (viewer) {
+        script.dataset.round = round;
+        const code = new URLSearchParams(location.hash.slice(1)).get("qa-round-code");
+        if (code) {
+          history.replaceState(history.state, "", location.pathname + location.search);
+          script.dataset.roundCode = code;
+        }
+        script.onerror = () => {
+          script.remove();
+          load(false);
+        };
+      } else {
+        Object.assign(script.dataset, tag.dataset);
+        script.dataset.qaAuthorOnly = "";
+      }
+      document.head.append(script);
+    };
+    load(tag.dataset.project?.trim() && /^[0-9a-f]{64}$/.test(round ?? ""));
+  })();
+</script>

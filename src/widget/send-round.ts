@@ -1,4 +1,4 @@
-import { roundRequestLimit, type Annotation } from "./model";
+import type { Annotation } from "./model";
 
 type Grant = { token: string; expires: number };
 type Pending = { verifier: string; url: string; scroll: number };
@@ -10,7 +10,7 @@ export type ProjectConnection = {
    * "left" means the page is on its way to sign-in and will come back.
    * `beforeLeaving` runs just before that, and throws to keep the reviewer on the page.
    */
-  send(round: { file: object; annotations: Annotation[] }, beforeLeaving: () => void): Promise<{ completed: Annotation[]; retryableImages: number; unconfirmedImages: number } | "left">;
+  send(round: { body: string; annotations: Annotation[] }, beforeLeaving: () => void): Promise<{ completed: Annotation[]; retryableImages: number; unconfirmedImages: number } | "left">;
   /** Reported once, on the page load that comes back from the sign-in a send started. */
   returnedFromSignIn(): Promise<"signed-in" | "failed" | null>;
 };
@@ -125,13 +125,10 @@ export const connectProject = (studio: string, project: ProjectConnection["proje
       signInResult = null;
       return result;
     },
-    send: async ({ file, annotations }, beforeLeaving) => {
+    send: async ({ body, annotations }, beforeLeaving) => {
       await restored;
       const fresh = justSignedIn;
       justSignedIn = false;
-      // Images follow in their own requests, so one large round still fits.
-      const body = JSON.stringify(file, (key, value) => (key === "screenshot" ? null : value));
-      if (new Blob([body]).size > roundRequestLimit) throw new Error("This round is too large to send. Copy JSON instead.");
 
       if (!grant || grant.expires * 1000 <= Date.now()) {
         forget();

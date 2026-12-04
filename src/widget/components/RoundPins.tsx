@@ -3,7 +3,6 @@ import { backdropSuffix, pinPosition, placeMark, resolve, short, targetBox } fro
 import { appliesAt, breakpointAt, priorityNames, type Mark } from "@/widget/model";
 import type { RoundNote, ViewedRound } from "@/widget/round-view";
 import { MarkShape } from "./Marks";
-import overlay from "./PageOverlay.module.scss";
 import widget from "./Widget.module.scss";
 import viewer from "./RoundView.module.scss";
 
@@ -162,7 +161,7 @@ export const RoundPins = ({
         <button
           key={note.id}
           type="button"
-          className={`${overlay.pin} ${viewer.pin} ${widget[`priority_${note.priority}`]}`}
+          className={`${viewer.pin} ${widget[`priority_${note.priority}`]}`}
           aria-pressed={note.id === selectedId}
           data-dimmed={selectedId && note.id !== selectedId ? "" : undefined}
           style={position}
@@ -172,7 +171,7 @@ export const RoundPins = ({
       ))}
       {selected && marks.length > 0 && appliesAt(selected, view.width, breakpoint) &&
         applicable.some(({ note }) => note.id === selectedId) && (
-        <svg data-qa-overlay className={overlay.pageLayer} aria-hidden="true">
+        <svg data-qa-overlay className={viewer.pageLayer} aria-hidden="true">
           {marks.map((mark) => {
             const placed = placeMark(mark, selected);
             return placed ? <MarkShape key={mark.id} mark={placed} offset={view} /> : null;

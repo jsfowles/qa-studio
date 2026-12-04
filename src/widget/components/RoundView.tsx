@@ -4,7 +4,6 @@ import { appliesAt, breakpointAt, targetsOf, priorityNames, type Mark } from "@/
 import { noteParam, roundParam, type NoteDrawing, type RoundNote, type ViewedRound } from "@/widget/round-view";
 import { RoundFrame } from "./RoundFrame";
 import { RoundPins, type NumberedNote } from "./RoundPins";
-import panel from "./ReviewPanel.module.scss";
 import widget from "./Widget.module.scss";
 import s from "./RoundView.module.scss";
 
@@ -95,12 +94,12 @@ const NoteRow = memo(({ item, selected, select }: {
         aria-pressed={selected}
         onClick={() => select(item)}
       >
-        <span className={`${panel.number} ${widget[`priority_${note.priority}`]}`} title={`${priorityNames[note.priority]} priority`}>
+        <span className={`${s.number} ${widget[`priority_${note.priority}`]}`} title={`${priorityNames[note.priority]} priority`}>
           {index}
         </span>
         <span className={s.summary}>
           <span className={s.snippet}>{note.comment}</span>
-          <span className={panel.draftPath}>{note.capture.path} · Captured on {note.capture.breakpoint.label}</span>
+          <span className={s.draftPath}>{note.capture.path} · Captured on {note.capture.breakpoint.label}</span>
         </span>
         {note.done && <span className={s.done}>Done</span>}
       </button>
@@ -224,8 +223,8 @@ const RoundNotes = ({ data, round, studio, load }: {
     <>
       {framed ? <RoundFrame width={width} src={location.href} sidePanel={!compact} pins={pins} onFailure={failFrame} /> : <RoundPins {...pins} />}
       {open ? (
-        <section ref={panelElement} className={`${panel.panel} ${s.panel}`} aria-labelledby="qa-round-heading">
-          <header className={panel.panelHead}>
+        <section ref={panelElement} className={s.panel} aria-labelledby="qa-round-heading">
+          <header className={s.panelHead}>
             <h2 id="qa-round-heading">Round {data.number} <span className={s.count}>{notes.length} notes</span></h2>
             <a className={s.dashboard} href={studio + data.dashboard} aria-label="Open round in dashboard" title="Open round in dashboard">
               <ArrowUpRight size={16} aria-hidden="true" />
@@ -242,10 +241,10 @@ const RoundNotes = ({ data, round, studio, load }: {
               <option value="breakpoint">Breakpoint</option>
             </select>
           </label>
-          <div className={panel.panelBody} ref={list}>
+          <div className={s.panelBody} ref={list}>
             {groups.map(({ label, items }) => <div key={label}>
               {label && <h3 className={s.group}>{label}</h3>}
-              <ol className={panel.draftList} aria-label={label || "Round order"}>
+              <ol className={s.draftList} aria-label={label || "Round order"}>
                 {items.map((item) => <NoteRow key={item.note.id} item={item} selected={item.note.id === selection.id} select={select} />)}
               </ol>
             </div>)}
@@ -253,15 +252,15 @@ const RoundNotes = ({ data, round, studio, load }: {
           {note && (
             <div className={s.detail} aria-label={`Comment ${current.index} details`}>
               <p className={s.comment}>{note.comment}</p>
-              {width === undefined ? <p className={panel.draftPath}>This note applies to {requiredSizes}. {image ? "See the submitted screenshot below." : "Open on a wider screen to see its pin."}</p> :
-                unavailableFrame ? <p className={panel.draftPath}>The preview couldn’t open at {width} px. Resize this window to that width to see the pin.</p> :
-                <p className={panel.draftPath}>{size}</p>}
-              {width !== undefined && !unavailableFrame && pinUnavailable && <p className={panel.draftPath}>Pin unavailable on this page or at this size.</p>}
+              {width === undefined ? <p className={s.draftPath}>This note applies to {requiredSizes}. {image ? "See the submitted screenshot below." : "Open on a wider screen to see its pin."}</p> :
+                unavailableFrame ? <p className={s.draftPath}>The preview couldn’t open at {width} px. Resize this window to that width to see the pin.</p> :
+                <p className={s.draftPath}>{size}</p>}
+              {width !== undefined && !unavailableFrame && pinUnavailable && <p className={s.draftPath}>Pin unavailable on this page or at this size.</p>}
               {note.video && <a href={note.video} target="_blank" rel="noopener noreferrer">Open recording</a>}
               {image && <a href={image} target="_blank" rel="noopener noreferrer" aria-label="Open submitted screenshot">
                 <img src={image} alt="Submitted screenshot" />
               </a>}
-              {evidenceError && <p className={panel.draftPath}>Some evidence couldn’t load.</p>}
+              {evidenceError && <p className={s.draftPath}>Some evidence couldn’t load.</p>}
             </div>
           )}
         </section>
@@ -300,8 +299,8 @@ export const RoundView = ({ round, studio, token }: { round: string; studio: str
 
   if (data) return <RoundNotes data={data} round={round} studio={studio} load={load} />;
   return (
-    <section className={`${panel.panel} ${s.panel}`} aria-label="Round notes">
-      <div className={panel.panelBody} role="status">
+    <section className={s.panel} aria-label="Round notes">
+      <div className={s.panelBody} role="status">
         {failed || token === "" ? <p>Round notes couldn’t load. <a href={studio + "/dashboard"}>Open the dashboard</a> to try again.</p> :
           <p>Loading round notes…</p>}
       </div>

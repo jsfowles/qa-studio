@@ -76,6 +76,9 @@ it("numbers rounds within their session", async () => {
 
   const rounds = (await listRounds(project)).map((r) => [r.session, r.number, r.reviewer]);
   expect(rounds).toHaveLength(3);
+  expect((await listRounds(project, "GROW-130")).map(r => [r.session, r.number])).toEqual([
+    ["GROW-130", 2], ["GROW-130", 1],
+  ]);
   expect(rounds).toEqual(
     expect.arrayContaining([
       ["GROW-130", 1, "Sam Reviewer"],
@@ -95,6 +98,22 @@ it("returns the first round when the same comments are sent again", async () => 
   expect(first).toMatchObject({ status: "created", project, session: "GROW-140", number: 1, comments: 1 });
   expect(again).toEqual({ id: first?.id, status: "duplicate", comments: 1 });
   expect(await listRounds(project)).toHaveLength(1);
+});
+
+it("preserves order and inline images in a full 500-comment round", async () => {
+  const { project, from } = fresh();
+  const sent = widgetExport({ project, comments: Array.from({ length: 500 }, (_, i) => `Comment ${i + 1}`) });
+  sent.batch.annotations[0].screenshot = "data:image/jpeg;base64,/9j/2Q==";
+  sent.batch.annotations[249].screenshot = "data:image/webp;base64,UklGRg==";
+  sent.batch.annotations[499].screenshot = pngImage;
+  const receipt = await receiveRound(sent, from, reviewer, noPulls);
+  expect(receipt).toMatchObject({ status: "created", comments: 500, number: 1 });
+  const saved = await roundExport(receipt!.id);
+  expect(saved?.feedback.batch.annotations).toEqual(feedbackSchema.parse(sent).batch.annotations);
+  sent.batch.annotations.reverse();
+  expect(await receiveRound(sent, from, reviewer, noPulls)).toEqual({
+    status: "duplicate", comments: 500, id: receipt!.id,
+  });
 });
 
 it("recognizes a saved batch in either order and keeps subsequent edits", async () => {
@@ -172,6 +191,19 @@ it("prefers the established PR session over a newer unresolved branch, and a bra
   await send("reused");
   expect(await send("reused", "42")).toMatchObject({ session: "GROW-123", number: 2 });
   expect(await send("jakef/GROW-456-new", "42")).toMatchObject({ session: "GROW-456", number: 1 });
+});
+
+it.each([
+  [null, "GROW-123"],
+  ["GROW-456 updated", "GROW-456"],
+])("uses the effective PR title for a first round when GitHub returns %s", async (title, session) => {
+  const { project, from } = fresh();
+  const db = database();
+  await db`INSERT INTO qa_projects VALUES (${project})`;
+  await db`INSERT INTO qa_reviews(project,ref,title) VALUES (${project},'42','GROW-123 original')`;
+  const file = widgetExport({ project, pr: "42" });
+  const pulls = { ...noPulls, details: async () => title ? { title, merged: null } : null };
+  expect(await receiveRound(file, from, reviewer, pulls)).toMatchObject({ status: "created", session, number: 1 });
 });
 
 it("keeps a new PR out of a reused branch session already linked to another PR", async () => {
@@ -324,11 +356,21 @@ it("hands off a round with its project's brief and a day-long link to each image
   expect((await read(`${image}?pass=not-a-pass`)).status).toBe(401);
 
   // One comment handed off alone keeps its number in the round, and needs no pass without an image.
-  const second = await handoffPrompt(round, "https://qa.example", sent.batch.annotations[1].id);
+  // Older rounds can have one-based positions, and deleting a comment can leave gaps.
+  await database()`UPDATE qa_comments SET position=position * 2 + 1 WHERE round_id=${id}`;
+  const secondId = sent.batch.annotations[1].id;
+  const one = (await roundPreview(id, secondId))!;
+  expect(one.feedback.batch.annotations).toEqual([round.feedback.batch.annotations[1]]);
+  expect((await roundPreview(id, secondId.toUpperCase()))?.feedback).toEqual(one.feedback);
+  const second = await handoffPrompt(one, "https://qa.example");
   expect(second).toContain("left 1 comment.");
   expect(second).toContain(`<comment n="2" id="${sent.batch.annotations[1].id.slice(0, 8)}"`);
   expect(second).not.toContain('<comment n="1"');
   expect(second).not.toMatch(/pass=|image line gives a link/);
+  const singleExport = await roundExport(id, sent.batch.annotations[0].id);
+  expect(singleExport?.feedback.batch.annotations).toMatchObject([{ id: sent.batch.annotations[0].id, screenshot: pngImage }]);
+  expect((await roundExport(id, "missing"))?.feedback.batch.annotations).toEqual([]);
+  expect((await roundExport(id, secondId.replaceAll("-", "")))?.feedback.batch.annotations).toEqual([]);
 
   // A pass opens the images of its own round only.
   const other = (await receiveRound(widgetExport({ project, comments: ["Another round."], screenshot: pngImage }), { project, origin: preview }, reviewer, noPulls))!;
@@ -541,13 +583,14 @@ it("posts once for a saved round and accepts its image separately", async () => 
   });
 
   const comment = sent.batch.annotations[0].id;
-  const put = (headers: Record<string, string>, round = id) =>
-    sendImage(new Request(`https://qa.example/api/qa-submissions/${round}/images/${comment}?project=${encodeURIComponent(project)}`, { method: "PUT", headers, body: pngBytes }), {
-      params: Promise.resolve({ round, comment }),
+  const put = (headers: Record<string, string>, round = id, note = comment) =>
+    sendImage(new Request(`https://qa.example/api/qa-submissions/${round}/images/${note}?project=${encodeURIComponent(project)}`, { method: "PUT", headers, body: pngBytes }), {
+      params: Promise.resolve({ round, comment: note }),
     });
   expect((await put({ Origin: preview, "Content-Type": "image/png" })).status).toBe(401);
   expect((await put({ ...signedIn, "Content-Type": "image/gif" })).status).toBe(415);
   expect((await put({ ...signedIn, "Content-Type": "image/png" }, "0".repeat(64))).status).toBe(404);
+  expect((await put({ ...signedIn, "Content-Type": "image/png" }, id, "-".repeat(36))).status).toBe(404);
   const tooLarge = await sendImage(
     new Request(`https://qa.example/api/qa-submissions/${id}/images/${comment}?project=${encodeURIComponent(project)}`, { method: "PUT", headers: { ...signedIn, "Content-Type": "image/png" }, body: Buffer.alloc(2_000_001) }),
     { params: Promise.resolve({ round: id, comment }) },

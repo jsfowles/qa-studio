@@ -1,8 +1,9 @@
 import { isCode } from "@/server/preview-access";
-import { exchangeRoundHandoff, roundViewRequest, viewDrawing, viewRound, viewScreenshot } from "@/server/round-view";
-import { isRoundId } from "@/widget/round-view";
+import { exchangeRoundHandoff, roundViewRequest, viewDrawing, viewRound } from "@/server/round-view";
+import { getScreenshot } from "@/server/screenshots";
+import { imageTypes } from "@/widget/model";
+import { isCommentId, isRoundId } from "@/widget/round-view";
 
-const uuid = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
 type Context = { params: Promise<{ round: string }> };
 
 const responseHeaders = (request: Request) => {
@@ -42,13 +43,13 @@ export const GET = async (request: Request, { params }: Context) => {
   const drawing = query.get("drawing");
   const image = query.get("image");
   if (image !== null) {
-    if (!uuid.test(image)) return empty(404);
-    const file = await viewScreenshot(round, image);
-    if (!file || !["image/png", "image/jpeg", "image/webp"].includes(file.content_type)) return empty(404);
+    if (!isCommentId(image.toLowerCase())) return empty(404);
+    const file = await getScreenshot(round, image);
+    if (!file || !imageTypes.includes(file.content_type)) return empty(404);
     return new Response(new Uint8Array(file.image), { headers: { ...headers, "Content-Type": file.content_type } });
   }
   if (drawing !== null) {
-    if (!uuid.test(drawing)) return empty(404);
+    if (!isCommentId(drawing.toLowerCase())) return empty(404);
     const marks = await viewDrawing(round, drawing);
     return marks ? Response.json(marks, { headers }) : empty(404);
   }

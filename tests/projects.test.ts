@@ -28,8 +28,18 @@ it("refuses other hosts, other deploys of the site and unknown projects", () => 
   expect(isProjectPreview("constructor", "https://deploy-preview-1544--mangomint-www.netlify.app")).toBe(false);
 });
 
-it("links a ticket only for projects that have a tracker", () => {
-  expect(ticketUrl(mtWww, "GROW-130")).toBe("https://linear.app/mangomint/issue/GROW-130");
+it.each([
+  ["mt-www", "GROW-130"],
+  ["mt-grove", "GROW-190"],
+  ["mt-highlights", "GROW-130"],
+  ["mt-mira-astro", "GROW-202"],
+  ["mt-app", "UI-157"],
+])("links %s tickets in Mangomint's Linear workspace", (repo, key) => {
+  expect(ticketUrl("mangomint/" + repo, key)).toBe("https://linear.app/mangomint/issue/" + key);
+});
+
+it("omits Linear links for unregistered projects", () => {
+  expect(ticketUrl("mangomint/unknown", "GROW-130")).toBeUndefined();
   expect(ticketUrl("someone/else", "GROW-130")).toBeUndefined();
 });
 

@@ -1,6 +1,7 @@
 import { toJpeg } from "html-to-image";
 import {
   breakpointAt,
+  imageTypes,
   type Capture,
   type Annotation,
   type Mark,
@@ -130,7 +131,7 @@ export const targetBox = (selector: string) => {
   return visible(node) ? node.getBoundingClientRect() : null;
 };
 export async function imageFile(file: File) {
-  if (!["image/png", "image/jpeg", "image/webp"].includes(file.type))
+  if (!imageTypes.includes(file.type))
     throw new Error("Choose a PNG, JPEG, or WebP image.");
   if (file.size > 15000000)
     throw new Error("Choose an image smaller than 15 MB.");

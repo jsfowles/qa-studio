@@ -4,6 +4,7 @@ import {
   drawingTools,
   feedbackFileLimit,
   feedbackSchema,
+  roundRequestLimit,
   targetsOf,
   type Annotation,
   type FeedbackFile,
@@ -197,7 +198,7 @@ export class DraftStore {
     return [...merged.values()];
   }
 
-  exportJson(project: Project, current: Annotation[], onUnavailable: () => void) {
+  private prepareRound(project: Project, current: Annotation[], onUnavailable: () => void) {
     const annotations = this.collect(current, onUnavailable);
     if (!annotations.length) throw new Error("Save a comment before exporting.");
     const draft: FeedbackFile = {
@@ -218,8 +219,13 @@ export class DraftStore {
         `This export is not ready: ${parsed.error.issues[0]?.message || "Check the comments."} Your drafts are kept.`,
       );
     }
-    const { batch, ...header } = parsed.data;
-    const prompt = roundPrompt(parsed.data);
+    return { file: parsed.data, annotations };
+  }
+
+  exportJson(project: Project, current: Annotation[], onUnavailable: () => void) {
+    const { file: round } = this.prepareRound(project, current, onUnavailable);
+    const { batch, ...header } = round;
+    const prompt = roundPrompt(round);
     const file = { ...header, prompt, batch };
     const text = JSON.stringify(file, null, 2);
     if (new TextEncoder().encode(text).byteLength > feedbackFileLimit) {
@@ -227,7 +233,16 @@ export class DraftStore {
         "This export exceeds 25 MB. Remove some attached images or comments, then copy again. Your drafts are kept.",
       );
     }
-    return { text, file, annotations };
+    return text;
+  }
+
+  prepareSubmission(project: Project, current: Annotation[], onUnavailable: () => void) {
+    const { file, annotations } = this.prepareRound(project, current, onUnavailable);
+    // Each image is uploaded separately. Keep the original snapshots for uploads and draft cleanup.
+    const batch = { ...file.batch, annotations: file.batch.annotations.map(item => ({ ...item, screenshot: null })) };
+    const body = JSON.stringify({ ...file, batch });
+    if (new Blob([body]).size > roundRequestLimit) throw new Error("This round is too large to send. Copy JSON instead.");
+    return { body, annotations };
   }
 
   /** Forgets the drafts a round carried, on every page of this preview. */
@@ -382,9 +397,9 @@ export const useDrafts = ({ projectId, syncEnabled, onError, onStatus, onSyncErr
   };
 
   const prepareSubmission = (project: Project) =>
-    disk.exportJson(project, latest.current, storageUnavailable);
+    disk.prepareSubmission(project, latest.current, storageUnavailable);
 
-  const prepareExport = (project: Project) => prepareSubmission(project).text;
+  const prepareExport = (project: Project) => disk.exportJson(project, latest.current, storageUnavailable);
 
   const finishRound = (submitted: Annotation[]) => {
     setRemoved(null);

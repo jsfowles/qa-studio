@@ -1,5 +1,7 @@
 import { previewRequest, verifyGrant } from "@/server/preview-access";
-import { attachImage, imageLimit, imageTypes } from "@/server/round-intake";
+import { attachImage, imageLimit } from "@/server/round-intake";
+import { imageTypes } from "@/widget/model";
+import { isCommentId, isRoundId } from "@/widget/round-view";
 
 type Context = { params: Promise<{ round: string; comment: string }> };
 const refused = () => new Response(null, { status: 403 });
@@ -18,7 +20,7 @@ export const PUT = async (request: Request, { params }: Context) => {
   const bytes = Buffer.from(await request.arrayBuffer());
   if (!bytes.byteLength || bytes.byteLength > imageLimit) return from.reply(bytes.byteLength ? 413 : 400);
   const { round, comment } = await params;
-  if (!/^[a-f0-9]{64}$/.test(round) || !/^[0-9a-f-]{36}$/i.test(comment)) return from.reply(404);
+  if (!isRoundId(round) || !isCommentId(comment.toLowerCase())) return from.reply(404);
   try {
     return from.reply((await attachImage({ round, comment, project: from.project }, reviewer, { type, bytes })) ? 204 : 404);
   } catch {

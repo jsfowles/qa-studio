@@ -4,6 +4,7 @@ import {
   useEffect,
   useEffectEvent,
   useLayoutEffect,
+  useMemo,
   useReducer,
   useRef,
   useState,
@@ -27,7 +28,7 @@ import {
   snapshotImage,
   visible,
 } from "@/widget/capture";
-import { PageOverlay, usePageView } from "./PageOverlay";
+import { PageOverlay } from "./PageOverlay";
 import { ReviewPanel } from "./ReviewPanel";
 import { closeMoreTools, ReviewToolbar, toolbarShortcut, useToolbarShortcuts } from "./ReviewToolbar";
 import { attachmentsMenu } from "./CommentEditor";
@@ -111,8 +112,14 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
     onSyncError: () => setReady(false),
   });
   const { drafts: shown, roundDrafts, removed } = drafts;
-  const view = usePageView(shown, edit);
-  const pageDraftIds = new Set(shown.map((item) => item.id));
+  const pageDraftIds = useMemo(() => new Set(shown.map((item) => item.id)), [shown]);
+  const [width, setWidth] = useState(() => innerWidth);
+  useEffect(() => {
+    const resize = () => setWidth(innerWidth);
+    window.addEventListener("resize", resize);
+    resize();
+    return () => window.removeEventListener("resize", resize);
+  }, []);
   const editRef = useRef(edit);
   editRef.current = edit;
   const picker = useElementPicker({
@@ -479,7 +486,7 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
     if (edit?.id === id) cfg.shadow.getElementById("qa-image-preview")?.focus();
   }, [cfg.shadow, edit]);
 
-  const bp = project ? breakpointAt(project, view.width) : null;
+  const bp = project ? breakpointAt(project, width) : null;
   const picking = mode === "pick";
   const dockedList = mode === "list";
   const canComment = Boolean(project && ready && !busy);
@@ -516,7 +523,7 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
     <>
       <PageOverlay
         mode={mode}
-        view={view}
+        width={width}
         breakpoint={bp}
         drafts={roundDrafts}
         pageDraftIds={pageDraftIds}
@@ -584,7 +591,7 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
               editor={edit && mode === "edit" ? {
                 edit,
                 breakpoint: bp,
-                width: view.width,
+                width,
                 busy,
                 setEdit: (item) => dispatch({ type: "change", edit: () => item }),
                 startDrawing,

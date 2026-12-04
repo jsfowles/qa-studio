@@ -1,33 +1,43 @@
 import overlayStyles from "./PageOverlay.module.scss";
 import styles from "./Widget.module.scss";
-import { useCallback, useEffect, useRef, useState, type PointerEventHandler } from "react";
+import { useEffect, useMemo, useReducer, type PointerEventHandler } from "react";
 import { backdropBox, pinPosition, placeMark, resolve, short, targetBox, visible } from "@/widget/capture";
 import { MarkShape } from "./Marks";
 import { appliesAt, priorityNames, type Annotation, type Breakpoint, type DrawingTool, type Mark } from "@/widget/model";
 
 import type { ReviewMode } from "@/widget/widget-state";
 
-const pageView = () => ({
-  width: innerWidth,
-  height: innerHeight,
-  x: scrollX,
-  y: scrollY,
-});
+type DraftPin = { item: Annotation; number: number };
 
-export const usePageView = (drafts: Annotation[], edit: Annotation | null) => {
-  const [view, setView] = useState(pageView);
-  const frame = useRef(0);
-  const schedule = useCallback(() => {
-    if (frame.current) return;
-    frame.current = requestAnimationFrame(() => {
-      frame.current = 0;
-      setView(pageView());
-    });
-  }, []);
-
+const useOverlayGeometry = (
+  active: boolean,
+  pins: DraftPin[],
+  markTarget: string | undefined,
+  marks: Mark[] | undefined,
+) => {
+  const [, refresh] = useReducer((revision: number) => revision + 1, 0);
   useEffect(() => {
+    if (!active) return;
+    let frame = 0;
+    const schedule = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        refresh();
+      });
+    };
     const resize = new ResizeObserver(schedule);
     resize.observe(document.documentElement);
+    const watch = (selector: string) => {
+      const node = resolve(selector);
+      if (node) resize.observe(node);
+    };
+    for (const { item } of pins) watch(item.capture.selector);
+    if (markTarget) watch(markTarget);
+    for (const mark of marks ?? []) {
+      for (const anchor of mark.anchors ?? []) watch(anchor.selector);
+    }
+
     const mutation = new MutationObserver(schedule);
     mutation.observe(document.body, {
       childList: true,
@@ -42,34 +52,14 @@ export const usePageView = (drafts: Annotation[], edit: Annotation | null) => {
       mutation.disconnect();
       window.removeEventListener("scroll", schedule, true);
       window.removeEventListener("resize", schedule);
-      cancelAnimationFrame(frame.current);
-      frame.current = 0;
+      cancelAnimationFrame(frame);
     };
-  }, [schedule]);
-
-  useEffect(() => {
-    const observer = new ResizeObserver(schedule);
-    const nodes = new Set<Element>();
-    const watch = (selector: string) => {
-      const node = resolve(selector);
-      if (node) nodes.add(node);
-    };
-    for (const item of edit ? [...drafts, edit] : drafts) {
-      watch(item.capture.selector);
-      for (const mark of item.marks) {
-        for (const anchor of mark.anchors || []) watch(anchor.selector);
-      }
-    }
-    nodes.forEach((node) => observer.observe(node));
-    return () => observer.disconnect();
-  }, [drafts, edit, schedule]);
-
-  return view;
+  }, [active, pins, markTarget, marks]);
 };
 
 type PageOverlayProps = {
   mode: ReviewMode;
-  view: ReturnType<typeof pageView>;
+  width: number;
   breakpoint: Breakpoint | null;
   drafts: Annotation[];
   pageDraftIds: ReadonlySet<string>;
@@ -87,7 +77,7 @@ type PageOverlayProps = {
 
 export const PageOverlay = ({
   mode,
-  view,
+  width,
   breakpoint,
   drafts,
   pageDraftIds,
@@ -103,12 +93,21 @@ export const PageOverlay = ({
   onOpenDraft,
 }: PageOverlayProps) => {
   const picking = mode === "pick";
+  const draftPins = useMemo(() => {
+    if (!pins || mode === "pick" || mode === "draw" || !breakpoint) return [];
+    return drafts.flatMap((item, i) =>
+      pageDraftIds.has(item.id) && item.capture.path === location.pathname && appliesAt(item, width, breakpoint)
+        ? [{ item, number: i + 1 }] : []
+    );
+  }, [pins, mode, breakpoint, drafts, pageDraftIds, width]);
+  const marks = (mode === "edit" || mode === "draw") && edit?.marks.length ? edit.marks : undefined;
+  const active = Boolean((picking && hover) || mode === "draw" || marks || draftPins.length);
+  useOverlayGeometry(active, draftPins, marks ? edit?.capture.selector : undefined, marks);
   const rect = !picking ? null : hover === "backdrop" ? backdropBox() :
     visible(hover) ? hover.getBoundingClientRect() : null;
   const targetText = rect && hover && hover !== "backdrop" && !hover.childElementCount
     ? short(hover.textContent, 32) : "";
-  const draftMarks = edit && (mode === "edit" || mode === "draw") ? edit.marks : [];
-  const offset = { x: view.x, y: view.y };
+  const offset = { x: scrollX, y: scrollY };
 
   return (
     <>
@@ -123,7 +122,7 @@ export const PageOverlay = ({
         onPointerCancel={onCancelStroke}
         onLostPointerCapture={onCancelStroke}
       >
-        {draftMarks.map((mark) => {
+        {marks?.map((mark) => {
           const placed = edit && placeMark(mark, edit);
           return placed ? (
             <MarkShape key={mark.id} mark={placed} offset={offset} />
@@ -131,35 +130,25 @@ export const PageOverlay = ({
         })}
         {stroke && <MarkShape mark={stroke} offset={offset} />}
       </svg>
-      {pins &&
-        !picking &&
-        mode !== "draw" &&
-        drafts.map((item, i) => {
-          if (
-            !pageDraftIds.has(item.id) ||
-            item.capture.path !== location.pathname ||
-            !breakpoint ||
-            !appliesAt(item, view.width, breakpoint)
-          )
-            return null;
-          const box = targetBox(item.capture.selector);
-          if (!box) return null;
-          const position = pinPosition(item.capture, box, view);
-          if (!position) return null;
-          return (
-            <button
-              key={item.id}
-              className={`${overlayStyles.pin} ${styles[`priority_${item.priority}`]}`}
-              style={position}
-              aria-label={`Comment ${i + 1}, ${
-                priorityNames[item.priority]
-              } priority: ${short(item.comment, 70)}`}
-              onClick={() => onOpenDraft(item)}
-            >
-              {i + 1}
-            </button>
-          );
-        })}
+      {draftPins.map(({ item, number }) => {
+        const box = targetBox(item.capture.selector);
+        if (!box) return null;
+        const position = pinPosition(item.capture, box, { width, height: innerHeight });
+        if (!position) return null;
+        return (
+          <button
+            key={item.id}
+            className={`${overlayStyles.pin} ${styles[`priority_${item.priority}`]}`}
+            style={position}
+            aria-label={`Comment ${number}, ${
+              priorityNames[item.priority]
+            } priority: ${short(item.comment, 70)}`}
+            onClick={() => onOpenDraft(item)}
+          >
+            {number}
+          </button>
+        );
+      })}
       {rect && hover && (
         <>
           <div
@@ -171,7 +160,7 @@ export const PageOverlay = ({
           <span
             aria-hidden="true"
             className={overlayStyles.targetLabel}
-            style={{ left: Math.max(4, Math.min(rect.left, view.width - 164)), top: Math.max(4, rect.top - 26) }}
+            style={{ left: Math.max(4, Math.min(rect.left, width - 164)), top: Math.max(4, rect.top - 26) }}
           >
             {hover === "backdrop" ? "Modal backdrop" : hover.localName}
             {targetText && ` · ${targetText}`}

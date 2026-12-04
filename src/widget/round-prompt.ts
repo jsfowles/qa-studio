@@ -72,14 +72,13 @@ const promptComment = (item: PromptComment, index: number, imageLink?: ImageLink
  */
 export const roundPrompt = (
   { exportedAt, project, batch }: PromptRound,
-  { brief, imageLink, only, round }: { brief?: string; imageLink?: ImageLink; only?: string; round?: string } = {},
+  { brief, imageLink, commentOffset = 0, round }: { brief?: string; imageLink?: ImageLink; commentOffset?: number; round?: string } = {},
 ) => {
-  // One comment can be handed off alone. It keeps its number in the round, so the report still matches.
-  const shown = batch.annotations.flatMap((item, index) => (!only || item.id === only ? [{ item, index }] : []));
-  const count = shown.length;
+  const { annotations } = batch;
+  const count = annotations.length;
   const imageNote = !imageLink
     ? "\n- The round data file is JSON and holds images as base64. Query it with \`jq\`. Do not read it whole. To look at an image, decode it to a temporary file outside the repository and open that file."
-    : shown.some(({ item }) => item.screenshot)
+    : annotations.some((item) => item.screenshot)
       ? "\n- An image line gives a link that works for a day. Download the image to a temporary file outside the repository and open that file."
       : "";
   const source = Object.entries({ Branch: project.branch, PR: project.pr, Commit: project.commit, Deploy: project.deploy })
@@ -114,6 +113,6 @@ ${brief ?? "No project brief is included with this round."}
 - Finish with one line per comment: its number, what you changed and where (file path from the repository root, old value to new value), or why you left it.${round ? `\n- If you are later asked to check these fixes on a preview and the QA Studio tools are connected, call \`get_round\` and \`check_off_comments\` with round id ${round}.` : ""}
 
 <comments>
-${shown.map(({ item, index }) => promptComment(item, index, imageLink)).join("\n\n")}
+${annotations.map((item, index) => promptComment(item, commentOffset + index, imageLink)).join("\n\n")}
 </comments>`;
 };

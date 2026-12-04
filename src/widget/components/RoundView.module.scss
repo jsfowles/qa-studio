@@ -1,3 +1,6 @@
+@use "./review-panel-base";
+@use "./pin-layer";
+
 .panel {
   bottom: var(--rail-bottom);
   max-height: 62dvh;

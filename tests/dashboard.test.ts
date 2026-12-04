@@ -1,7 +1,8 @@
 import { expect, it, vi } from "vitest";
 import { overview, projectPath, resolveDashboardPath, splitComment } from "@/app/dashboard/format";
 import { database } from "@/server/database";
-import { githubDetails, pullForBranch, pullForCommit, roundExport, type Round } from "@/server/dashboard";
+import { githubDetails, pullForBranch, pullForCommit } from "@/server/github";
+import { roundExport, type Round } from "@/server/dashboard";
 import { receiveRound, sessionKey } from "@/server/round-intake";
 
 it("keeps single-sentence comments intact and splits longer feedback", () => {

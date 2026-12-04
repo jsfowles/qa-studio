@@ -111,7 +111,7 @@ try {
 const projectId = script?.dataset.project?.trim();
 const studio = script?.src ? new URL(script.src).origin : undefined;
 const start = () => {
-  if (projectId && studio && location.search.includes(roundParam + "=")) {
+  if (projectId && studio && script?.dataset.qaAuthorOnly === undefined && location.search.includes(roundParam + "=")) {
     const round = new URLSearchParams(location.search).get(roundParam);
     if (isRoundId(round)) {
       const code = new URLSearchParams(location.hash.slice(1)).get(roundCodeParam);

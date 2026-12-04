@@ -6,13 +6,13 @@ import { ArrowUpRight, LogOut } from "lucide-react";
 import { endSession, sessionUser } from "@/server/auth";
 import {
   listProjects,
-  isRepository,
   linkBranch,
   listRounds,
   refreshReview,
   roundComments,
   type Round,
 } from "@/server/dashboard";
+import { isRepository } from "@/server/github";
 import { ticketUrl } from "@/server/projects";
 import { roundViewDestination } from "@/server/round-view";
 import { captureLabel } from "@/widget/capture";
@@ -62,8 +62,8 @@ const Dashboard = async ({ params, searchParams }: Props) => {
   if (!route) notFound();
   const { project, session } = route;
   if (project && !session) redirect("/dashboard#" + project);
-  const rounds = await listRounds(project);
-  const group = rounds.filter((r) => r.session === session);
+  const rounds = await listRounds(project, session);
+  const group = session ? rounds : [];
   if (session && !group.length) notFound();
   const selected = (await searchParams).round;
   const exact = typeof selected === "string" && /^[0-9a-f]{64}$/.test(selected);

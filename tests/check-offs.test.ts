@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it, onTestFinished, vi } from "vitest";
 import { POST } from "@/app/api/mcp/route";
 import { reopenComment } from "@/server/check-offs";
 import { database } from "@/server/database";
@@ -143,15 +143,20 @@ it("refuses evidence that is incomplete", async () => {
   expect(await states(round)).toEqual(["open", "open", "open"]);
 });
 
-it("keeps a comment open when a reviewer reopened it while the agent was checking", async () => {
+it.each([0, 1])("keeps a comment open when a reviewer reopens it %i ms after the fetch", async (elapsed) => {
+  // PGlite uses the JavaScript clock. Exercise both a tied timestamp and a later reopen.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  onTestFinished(() => { vi.useRealTimers(); });
   const { round, fetched, ids } = await sendRound();
   await call("check_off_comments", { round, fetchedAt: fetched.fetchedAt, checkOffs: [pass(ids[1])] });
   const stale = await call("get_round", { round });
+  vi.setSystemTime(Date.now() + elapsed);
   expect(await reopenComment(round, ids[1])).toBe(true);
   expect(await reopenComment(round, ids[0])).toBe(false);
 
   const { results } = await call("check_off_comments", { round, fetchedAt: stale.fetchedAt, checkOffs: [pass(ids[1])] });
-  expect(results).toEqual([{ comment: ids[1], outcome: "conflict", reason: expect.any(String), reopenedAt: expect.any(String) }]);
+  const reopenedAt = new Date(Date.parse(stale.fetchedAt) + elapsed).toISOString();
+  expect(results).toEqual([{ comment: ids[1], outcome: "conflict", reason: expect.any(String), reopenedAt }]);
   expect(await states(round)).toEqual(["open", "open", "open"]);
 
   const ahead = new Date(Date.now() + 60_000).toISOString();
@@ -161,6 +166,7 @@ it("keeps a comment open when a reviewer reopened it while the agent was checkin
   expect(await states(round)).toEqual(["open", "open", "open"]);
 
   // Having read the round again, the agent knows it was reopened and may check it off afresh.
+  vi.setSystemTime(Date.now() + 1);
   const fresh = await call("get_round", { round });
   expect(fresh.comments[1]).toMatchObject({ state: "open", reopenedAt: expect.any(String), checkOff: { result: expect.any(String) } });
   const retry = await call("check_off_comments", { round, fetchedAt: fresh.fetchedAt, checkOffs: [pass(ids[1])] });

@@ -118,13 +118,43 @@ it("sends every draft on the preview as one round, then forgets them", () => {
   let current = here.load()!;
   here.save([comment("On the pricing page.")], (saved) => (current = saved));
 
-  const round = here.exportJson(project, current, keep);
+  const round = here.prepareSubmission(project, current, keep);
   expect(texts(round.annotations).sort()).toEqual(["On the about page.", "On the pricing page."]);
-  expect(JSON.parse(round.text).prompt).toContain("On the about page.");
+  expect(JSON.parse(here.exportJson(project, current, keep)).prompt).toContain("On the about page.");
 
   expect(here.finishRound(current, round.annotations)).toEqual([]);
   expect(tab(storage).load()).toEqual([]);
   expect(tab(storage, `${preview}/about/`).load()).toEqual([]);
+});
+
+it("applies the 25 MB clipboard limit to the formatted export with images", () => {
+  const here = tab(null);
+  const prefix = "data:image/png;base64,";
+  const screenshot = prefix + "A".repeat(2_000_000 - prefix.length);
+  const current = Array.from({ length: 13 }, () => ({ ...comment("Large reference."), screenshot }));
+  expect(() => here.exportJson(project, current, keep)).toThrow("exceeds 25 MB");
+  const round = here.prepareSubmission(project, current, keep);
+  const posted = JSON.parse(round.body);
+  expect(posted).not.toHaveProperty("prompt");
+  expect(posted.batch.annotations).toEqual(current.map(item => ({ ...item, screenshot: null })));
+  expect(round.annotations[0]).toBe(current[0]);
+  expect(round.annotations).toHaveLength(13);
+});
+
+it("accepts a 4 MB submission and refuses one more UTF-8 byte", () => {
+  const here = tab(null);
+  const current = Array.from({ length: 350 }, () => comment("x"));
+  const size = () => new Blob([here.prepareSubmission(project, current, keep).body]).size;
+  let needed = 4_000_000 - size();
+  for (const item of current) {
+    const chars = Math.min(3998, Math.floor(needed / 3));
+    item.comment += "€".repeat(chars);
+    needed -= chars * 3;
+  }
+  current.at(-1)!.comment += "x".repeat(needed);
+  expect(size()).toBe(4_000_000);
+  current.at(-1)!.comment += "x";
+  expect(size).toThrow("too large to send");
 });
 
 it("clears only the completed snapshots when another tab edits a draft during submission", () => {
@@ -151,7 +181,7 @@ it("writes the round's prompt from its project and each comment, without a proje
   let current: Annotation[] = [];
   here.save([comment("Tighten this heading.")], (saved) => (current = saved));
 
-  const { file } = here.exportJson({ ...project, branch: "jakef/cards" }, current, keep);
+  const file = JSON.parse(here.exportJson({ ...project, branch: "jakef/cards" }, current, keep));
 
   expect(file.prompt).toContain("# QA round for mt-www\n\nA reviewer looked at a deployed preview of this project and left 1 comment.");
   expect(file.prompt).toContain(
@@ -222,7 +252,7 @@ it("lists a comment's marks in the prompt", () => {
   let current: Annotation[] = [];
   here.save([{ ...comment("Close this gap."), marks: [arrow] }], (saved) => (current = saved));
 
-  const { file } = here.exportJson(project, current, keep);
+  const file = JSON.parse(here.exportJson(project, current, keep));
 
   expect(file.prompt).toContain(
     "Marks:\n- arrow at 1280 × 800 CSS px, scroll x=0px, y=0px. Document endpoints: (10px, 20px) → (30.46px, 40px). Anchors: #hero → #plans\nImage: none",
@@ -239,6 +269,7 @@ it("lists drafts that cannot be sent, and says why when sending", () => {
 
   expect(texts(here.collect(current, keep, false))).toEqual(["Fine to send."]);
   expect(() => here.exportJson(project, current, keep)).toThrow("belongs to another website");
+  expect(() => here.prepareSubmission(project, current, keep)).toThrow("belongs to another website");
 });
 
 it("drops markup from retired tools and keeps the comment", () => {

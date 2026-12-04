@@ -7,8 +7,6 @@ import { previewChallenge } from "./send-round";
 import { noteParam } from "./round-view";
 import styles from "./components/Widget.module.scss";
 import widgetCss from "./components/Widget.module.scss?inline";
-import panelCss from "./components/ReviewPanel.module.scss?inline";
-import overlayCss from "./components/PageOverlay.module.scss?inline";
 import viewerCss from "./components/RoundView.module.scss?inline";
 
 const script = document.currentScript as HTMLScriptElement;
@@ -67,7 +65,7 @@ const host = document.createElement("div");
 host.id = "qa-studio-root";
 const shadow = host.attachShadow({ mode: "open" });
 const style = document.createElement("style");
-style.textContent = [widgetCss, panelCss, overlayCss, viewerCss].join("\n");
+style.textContent = widgetCss + "\n" + viewerCss;
 const mount = document.createElement("div");
 mount.className = styles.widget;
 shadow.append(style, mount);

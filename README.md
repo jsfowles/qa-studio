@@ -12,6 +12,8 @@ Add the public script once in the site's preview layout.
 
 With `data-project`, the Drafts panel adds **Submit QA**. A reviewer comments and copies JSON without signing in, and signs in with their work Google account the first time they submit. QA Studio accepts rounds only from the preview hosts listed for the project in `src/server/projects.ts`. Add `data-branch` so a round can be matched to its pull request, and `data-deploy` and `data-commit` to record which build was reviewed. Without `data-project`, the widget copies JSON and has no Submit button.
 
+To load only the viewer on saved-round links, replace the tag above with the [page-selected embed snippet](sandbox/preview-embed.html) just before `</body>` in the preview layout. Keep your existing `data-project`, build metadata, and `data-qa-studio` settings on its opening tag. Use your site's inline-script nonce if required. Regular previews load the comment widget. If the viewer download fails, the snippet opens the comment widget.
+
 Use HTTPS or localhost for clipboard access. Run `npm run dev` and open `/sandbox/` to try the widget locally.
 
 ## Dashboard

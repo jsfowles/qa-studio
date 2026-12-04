@@ -55,7 +55,9 @@ beforeEach(() => {
 // Each screen is one path through the same page; none may fail before it renders.
 it("builds both dashboard screens for a signed-in reviewer", async () => {
   await expect(open([])).resolves.toBeTruthy();
+  expect(mocks.roundComments).not.toHaveBeenCalled();
   await expect(open([...project.split("/"), "GROW-130"])).resolves.toBeTruthy();
+  expect(mocks.listRounds).toHaveBeenLastCalledWith(project, "GROW-130");
 
   mocks.listRounds.mockResolvedValue([{ ...round, handed: true }]);
   await expect(open([])).resolves.toBeTruthy();
@@ -68,6 +70,7 @@ it("sends the old one-project address to that project's card", async () => {
 });
 
 it("answers not found for a session that does not exist", async () => {
+  mocks.listRounds.mockResolvedValue([]);
   await expect(open([...project.split("/"), "GROW-999"])).rejects.toThrow("notFound");
 });
 

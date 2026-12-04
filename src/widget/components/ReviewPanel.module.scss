@@ -1,36 +1,5 @@
-.panel {
-  position: fixed;
-  right: var(--rail-edge);
-  width: var(--qa-column);
-  font-variant-numeric: tabular-nums;
-  display: flex;
-  flex-direction: column;
-  pointer-events: auto;
-  background: var(--qa-surface);
-  border: var(--qa-border) solid var(--qa-edge);
-  border-radius: var(--qa-radius);
-  box-shadow: var(--qa-shadow);
-  overflow: hidden;
-}
-.panelHead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--qa-space-sm);
-  /* One large control tall on every panel; the rule under it adds its own pixel. */
-  box-sizing: content-box;
-  height: var(--qa-control-lg);
-  padding-inline: var(--qa-space-lg) var(--qa-space-sm);
-  border-bottom: var(--qa-border) solid var(--qa-divider);
-  flex-shrink: 0;
-}
-.panelBody {
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  min-height: 0;
-  padding: var(--qa-space-md) var(--qa-space-lg);
-  scroll-padding: var(--qa-space-md);
-}
+@use "./review-panel-base";
+
 /* While a panel changes height its body is cut off, not scrolled. */
 .panel[data-motion-busy] .panelBody {
   overflow-y: hidden;
@@ -38,34 +7,6 @@
 .empty {
   padding: var(--qa-space-sm) 0;
   color: var(--qa-muted);
-}
-.draftList {
-  list-style: none;
-  padding: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--qa-space-sm);
-}
-.draftList > li {
-  display: flex;
-  align-items: center;
-  gap: var(--qa-space-md);
-  min-height: 52px;
-  padding: var(--qa-space-xs) var(--qa-space-xs) var(--qa-space-xs) var(--qa-space-md);
-  border-radius: var(--qa-radius-sm);
-  background: var(--qa-tile);
-}
-.number {
-  display: inline-grid;
-  place-items: center;
-  background: var(--priority);
-  color: var(--qa-surface);
-  border-radius: var(--qa-radius-pill);
-  min-width: 20px;
-  height: 20px;
-  font-size: var(--qa-text-sm);
-  line-height: var(--qa-leading-sm);
-  font-weight: 600;
 }
 .draftText {
   flex: 1;
@@ -75,15 +16,6 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.draftWhere,
-.draftPath {
-  color: var(--qa-muted);
-  font-size: var(--qa-text-sm);
-  line-height: var(--qa-leading-sm);
-}
-.draftPath {
-  overflow-wrap: anywhere;
 }
 .draftActions {
   display: inline-flex;

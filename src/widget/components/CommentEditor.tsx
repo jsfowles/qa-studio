@@ -5,7 +5,7 @@ import { ArrowUpRight, Minus, Monitor, Paperclip, RectangleHorizontal, Smartphon
 import { captureLabel, placeCapturedMark } from "@/widget/capture";
 import { MarkShape } from "./Marks";
 import { usePopoverRef } from "./ReviewToolbar";
-import { priorityNames, targetsOf, type Annotation, type Breakpoint, type DrawingTool } from "@/widget/model";
+import { imageTypes, priorityNames, targetsOf, type Annotation, type Breakpoint, type DrawingTool } from "@/widget/model";
 
 const devices = [
   { id: "mobile", label: "Mobile", Icon: Smartphone },
@@ -143,7 +143,7 @@ export const CommentEditor = ({
             Upload image
             <input
               type="file"
-              accept="image/png,image/jpeg,image/webp"
+              accept={imageTypes.join(",")}
               disabled={busy}
               onChange={(e) => {
                 const file = e.target.files?.[0];

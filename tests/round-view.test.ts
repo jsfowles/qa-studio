@@ -1,12 +1,15 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ sessionUser: vi.fn() }));
+const mocks = vi.hoisted(() => ({ sessionUser: vi.fn(), hasSession: vi.fn() }));
 vi.mock("@/server/auth", async (original) => ({
   ...(await original<typeof import("@/server/auth")>()),
   sessionUser: mocks.sessionUser,
+  hasSession: mocks.hasSession,
 }));
 
+import { issueImagePass } from "@/server/auth";
+import { GET as dashboardImage } from "@/app/dashboard/image/[round]/[comment]/route";
 import { GET as launch } from "@/app/dashboard/open-with-notes/[round]/route";
 import { GET as read, POST as exchange } from "@/app/api/round-view/[round]/route";
 import { receiveRound } from "@/server/round-intake";
@@ -92,7 +95,44 @@ it("opens one submitted round after sign-in and serves drawings and screenshots 
 
   const drawing = await read(readRequest(round, token, `?drawing=${first.id}`), context(round));
   expect(await drawing.json()).toEqual(first.marks);
-  const image = await read(readRequest(round, token, `?image=${first.id}`), context(round));
+  const query = `?image=${first.id.toUpperCase()}`;
+  expect((await read(readRequest(round, "", query), context(round))).status).toBe(401);
+  expect((await read(readRequest(round, token, query, "https://another.example"), context(round))).status).toBe(401);
+  expect((await read(readRequest(other, token, query), context(other))).status).toBe(401);
+  for (const id of ["-".repeat(36), randomUUID()]) {
+    expect((await read(readRequest(round, token, `?image=${id}`), context(round))).status).toBe(404);
+  }
+  const image = await read(readRequest(round, token, query), context(round));
+  expect(image.headers.get("access-control-allow-origin")).toBe(preview);
+  expect(image.headers.get("cache-control")).toBe("private, no-store");
   expect(image.headers.get("content-type")).toBe("image/png");
   expect(Buffer.from(await image.arrayBuffer()).toString("base64")).toBe(pngImage.split(",")[1]);
+});
+
+it("serves a dashboard screenshot with a session or a pass for that round", async () => {
+  const feedback = widgetExport({ screenshot: pngImage });
+  const comment = "abcd1234-0000-4000-8000-000000000001";
+  feedback.batch.annotations[0].id = comment;
+  const { id: round } = (await receiveRound(feedback, { project, origin: preview }, reviewer, pulls))!;
+  const get = (note = comment, pass = "") => dashboardImage(
+    new Request(`${studio}/dashboard/image/${round}/${note}?pass=${pass}`),
+    { params: Promise.resolve({ round, comment: note }) },
+  );
+  mocks.hasSession.mockResolvedValue(false);
+  expect((await get()).status).toBe(401);
+  expect((await get(comment, await issueImagePass("a".repeat(64)))).status).toBe(401);
+  const delegated = await get(comment, await issueImagePass(round));
+  mocks.hasSession.mockResolvedValue(true);
+  const signedIn = await get();
+  for (const image of [delegated, signedIn]) {
+    expect(image.status).toBe(200);
+    expect(image.headers.get("content-type")).toBe("image/png");
+    expect(image.headers.get("cache-control")).toBe("private, no-store");
+    expect(image.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(image.headers.has("access-control-allow-origin")).toBe(false);
+    expect(Buffer.from(await image.arrayBuffer()).toString("base64")).toBe(pngImage.split(",")[1]);
+  }
+  for (const id of [comment.toUpperCase(), "-".repeat(36), randomUUID()]) {
+    expect((await get(id)).status).toBe(404);
+  }
 });

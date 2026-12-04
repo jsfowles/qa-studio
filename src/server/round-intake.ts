@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { feedbackSchema } from "@/widget/model.ts";
 import { database } from "./database";
-import { githubDetails, pullForBranch, pullForCommit } from "./dashboard";
+import { githubDetails, pullForBranch, pullForCommit } from "./github";
 import type { Reviewer } from "./preview-access";
 
 const ticketIn = (text: string | null | undefined, pattern: RegExp) =>
@@ -91,14 +91,17 @@ export const receiveRound = async (
     const split = !!root && matches.every(match => match.root === root) && Object.keys(rounds).length === owners.length;
     const added = split ? annotations.filter(item => !rounds[item.id]) : annotations;
     if (!added.length) return { id: matches[matches.length - 1].id, comments: comments.length, status: "duplicate", rounds };
+    const addedComments = added.map(item => snapshots[item.id]);
     const id = createHash("sha256")
-      .update(JSON.stringify([reviewer.email, feedback.project, added.map(item => snapshots[item.id])]))
+      .update(JSON.stringify([reviewer.email, feedback.project, addedComments]))
       .digest("hex");
     if (split) for (const item of added) rounds[item.id] = id;
     const receipt = { id, comments: added.length, ...(split ? { rounds } : {}) };
 
-    // Fall back to the stored title when GitHub doesn't answer, so the round lands in the same session.
-    const [stored] = await tx`SELECT title FROM qa_reviews WHERE project=${project} AND ref=${ref}`;
+    const [review] = await tx<{ title: string | null }[]>`
+      INSERT INTO qa_reviews(project,ref,title,merged_at) VALUES (${project},${ref},${pr?.title ?? null},${pr?.merged ?? null})
+      ON CONFLICT(project,ref) DO UPDATE SET title=coalesce(excluded.title,qa_reviews.title),merged_at=coalesce(excluded.merged_at,qa_reviews.merged_at)
+      RETURNING title`;
     let session = branchTicket(branch);
     if (!session) {
       const [history] = await tx<{ session: string }[]>`SELECT r.session FROM qa_rounds r WHERE r.project=${project} AND (
@@ -107,7 +110,7 @@ export const receiveRound = async (
             AND NOT EXISTS (SELECT 1 FROM qa_rounds linked WHERE linked.project=r.project
               AND linked.session=r.session AND linked.ref NOT IN ('none',${ref}))))
         ORDER BY (ref<>'none') DESC,created_at DESC,number DESC,id LIMIT 1`;
-      session = history?.session ?? sessionKey(branch, ref === "none" ? undefined : ref, pr?.title ?? stored?.title);
+      session = history?.session ?? sessionKey(branch, ref === "none" ? undefined : ref, review.title);
       if (!history && branch && ref === "none") {
         const base = session;
         const rows = await tx<{ session: string }[]>`SELECT DISTINCT session FROM qa_rounds
@@ -116,24 +119,23 @@ export const receiveRound = async (
         for (let suffix = 2; occupied.has(session); suffix++) session = base + "~" + suffix;
       }
     }
-    await tx`INSERT INTO qa_reviews(project,ref,title,merged_at) VALUES (${project},${ref},${pr?.title ?? null},${pr?.merged ?? null})
-      ON CONFLICT(project,ref) DO UPDATE SET title=coalesce(excluded.title,qa_reviews.title),merged_at=coalesce(excluded.merged_at,qa_reviews.merged_at)`;
     const [round] = await tx<{ session: string; number: number }[]>`INSERT INTO qa_rounds(id,project,ref,session,number,reviewer_name,reviewer_email,export)
       SELECT ${id},${project},${ref},${session},coalesce(max(number),0)+1,${reviewer.name},${reviewer.email},${tx.json({ ...feedback, batch, ...(split ? { retryRoot: root } : {}) })}::jsonb
       FROM qa_rounds WHERE project=${project} AND session=${session} ON CONFLICT(id) DO NOTHING RETURNING session,number`;
     if (!round) return { ...receipt, status: "duplicate" };
-    for (const [position, item] of added.entries()) {
-      await tx`INSERT INTO qa_comments VALUES (${id},${item.id},${position},${tx.json({ ...item, screenshot: null })}::jsonb)`;
-      if (item.screenshot) {
-        const [header, bytes] = item.screenshot.split(",");
-        await tx`INSERT INTO qa_screenshots VALUES (${id},${item.id},${header.slice(5, -7)},${Buffer.from(bytes, "base64")})`;
-      }
-    }
+    await tx`INSERT INTO qa_comments (round_id, id, position, annotation)
+      SELECT ${id}, (annotation->>'id')::uuid, ordinality - 1, annotation
+      FROM jsonb_array_elements(${tx.json(addedComments)}::jsonb) WITH ORDINALITY AS comments(annotation, ordinality)`;
+    const images = added.flatMap(({ id: comment, screenshot }) => {
+      if (!screenshot) return [];
+      const [header, bytes] = screenshot.split(",");
+      return [{ round_id: id, comment_id: comment, content_type: header.slice(5, -7), image: Buffer.from(bytes, "base64") }];
+    });
+    if (images.length) await tx`INSERT INTO qa_screenshots ${tx(images)}`;
     return { ...receipt, status: "created", project, ...round };
   });
 };
 
-export const imageTypes = ["image/png", "image/jpeg", "image/webp"];
 export const imageLimit = 2_000_000;
 
 /**

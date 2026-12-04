@@ -106,9 +106,3 @@ export const viewDrawing = async (round: string, note: string) => {
     SELECT annotation->'marks' AS marks FROM qa_comments WHERE round_id=${round} AND id=${note}`;
   return row ? row.marks ?? [] : null;
 };
-
-export const viewScreenshot = async (round: string, note: string) => {
-  const [row] = await database()<{ content_type: string; image: Buffer }[]>`
-    SELECT content_type, image FROM qa_screenshots WHERE round_id=${round} AND comment_id=${note}`;
-  return row;
-};
