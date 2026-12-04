@@ -26,7 +26,7 @@ export const POST = async (request: Request, { params }: Context) => {
   const headers = responseHeaders(request);
   if (!isRoundId(round)) return new Response(null, { status: 404, headers });
   const body = await request.json().catch(() => null);
-  if (typeof body?.code !== "string" || body.code.length > 1000 || !isCode(body?.verifier)) {
+  if (!isCode(body?.code) || !isCode(body?.verifier)) {
     return new Response(null, { status: 400, headers });
   }
   const grant = await exchangeRoundHandoff(request, round, body.code, body.verifier);

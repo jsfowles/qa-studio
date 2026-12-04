@@ -8,7 +8,7 @@ export type Reviewer = { name: string | null; email: string | null };
 export type Grant = { token: string; expires: number };
 
 const issuer = "qa-studio";
-const audience = "qa-studio-widget";
+const audience = "qa-studio-widget-approved";
 const hash = (value: string) => createHash("sha256").update(value).digest("base64url");
 const codeShape = /^[A-Za-z0-9_-]{43}$/;
 
@@ -26,22 +26,35 @@ export const issueCode = async (
   challenge: string,
 ) => {
   if (!isProjectPreview(project, origin)) return null;
+  return storeCode(`submit:${project}`, origin, challenge, reviewer);
+};
+
+// The existing project column holds namespaced scopes for submission and saved-round codes.
+export const storeCode = async (scope: string, origin: string, challenge: string, reviewer: Reviewer & { expires: number }) => {
   const code = randomBytes(32).toString("base64url");
   await database().begin(async (sql) => {
     await sql`DELETE FROM qa_widget_codes WHERE valid_until <= now()`;
     await sql`INSERT INTO qa_widget_codes (digest, project, origin, challenge, session_exp, reviewer_name, reviewer_email)
-        VALUES (${hash(code)}, ${project}, ${origin}, ${challenge}, ${reviewer.expires}, ${reviewer.name}, ${reviewer.email})`;
+        VALUES (${hash(code)}, ${scope}, ${origin}, ${challenge}, ${reviewer.expires}, ${reviewer.name}, ${reviewer.email})`;
   });
   return code;
+};
+
+export const takeCode = async (scope: string, origin: string, challenge: string, code: string, reviewer?: Reviewer & { expires: number }) => {
+  const db = database();
+  const [row] = await db`DELETE FROM qa_widget_codes WHERE digest = ${hash(code)}
+    AND project = ${scope} AND origin = ${origin} AND challenge = ${challenge}
+    AND valid_until > now() AND session_exp > extract(epoch from now())
+    ${reviewer ? db`AND session_exp = ${reviewer.expires} AND reviewer_email IS NOT DISTINCT FROM ${reviewer.email}` : db``}
+    RETURNING session_exp, reviewer_name, reviewer_email`;
+  return row;
 };
 
 /** Redeems a code once. The grant lasts as long as the reviewer's sign-in. */
 export const exchangeCode = async (project: string, origin: string, code: string, verifier: string): Promise<Grant | null> => {
   const config = getAuthConfig();
   if (!config || !isProjectPreview(project, origin)) return null;
-  const [row] = await database()`DELETE FROM qa_widget_codes WHERE digest = ${hash(code)}
-    AND project = ${project} AND origin = ${origin} AND challenge = ${hash(verifier)}
-    AND valid_until > now() AND session_exp > extract(epoch from now()) RETURNING session_exp, reviewer_name, reviewer_email`;
+  const row = await takeCode(`submit:${project}`, origin, hash(verifier), code);
   if (!row) return null;
   const expires = Number(row.session_exp);
   const token = await new SignJWT({ project, origin, name: row.reviewer_name, email: row.reviewer_email })

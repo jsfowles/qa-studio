@@ -353,6 +353,9 @@
 }
 .pageLink {
   padding: 4px 10px;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
   border-radius: 999px;
   background: var(--qa-tile);
   color: var(--qa-select);

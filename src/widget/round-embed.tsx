@@ -4,7 +4,7 @@ import { RoundPins } from "./components/RoundPins";
 import { RoundView } from "./components/RoundView";
 import { dockWidget } from "./dock-widget";
 import { previewChallenge } from "./send-round";
-import { noteParam } from "./round-view";
+import { noteParam, roundLaunchParam } from "./round-view";
 import styles from "./components/Widget.module.scss";
 import widgetCss from "./components/Widget.module.scss?inline";
 import viewerCss from "./components/RoundView.module.scss?inline";
@@ -48,12 +48,18 @@ const getAccess = async (): Promise<string | null> => {
     sessionStorage.removeItem(pending);
     return "";
   }
+  const page = new URL(location.href);
+  const launch = page.searchParams.get(roundLaunchParam);
+  if (!launch) return "";
+  page.searchParams.delete(roundLaunchParam);
+  history.replaceState(history.state, "", page.href);
   // The verifier stays in this preview's tab. Redirects can forward a code but cannot exchange it.
   const { verifier, challenge } = await previewChallenge();
-  const returnTo = new URLSearchParams(location.search).has(noteParam) ? location.href : undefined;
+  const returnTo = page.searchParams.has(noteParam) ? page.href : undefined;
   sessionStorage.setItem(pending, JSON.stringify({ verifier, returnTo } satisfies Handoff));
   const authorize = new URL(`/dashboard/open-with-notes/${round}`, studio);
   authorize.searchParams.set("challenge", challenge);
+  authorize.searchParams.set(roundLaunchParam, launch);
   const link = document.createElement("a");
   link.href = authorize.href;
   link.referrerPolicy = "origin";

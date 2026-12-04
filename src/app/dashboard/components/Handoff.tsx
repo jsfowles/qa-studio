@@ -2,7 +2,7 @@
 import { Check, Clipboard } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { handoffText, markHandedOff } from "@/app/dashboard/actions";
-import { HandoffPreview, writeClipboard } from "./HandoffPreview";
+import { HandoffPreview, copyHandoff } from "./HandoffPreview";
 import s from "./Handoff.module.scss";
 
 export const Handoff = ({
@@ -25,8 +25,7 @@ export const Handoff = ({
   const copy = async (kind: "JSON" | "Prompt") => {
     setBusy(true);
     try {
-      await writeClipboard(handoffText(id, kind));
-      setStatus(`${kind} copied`);
+      setStatus(await copyHandoff(kind, handoffText(id, kind)));
     } catch {
       setStatus("Copy failed. Try again.");
     } finally {
@@ -53,7 +52,7 @@ export const Handoff = ({
             aria-live="polite"
             className={
               status
-                ? status.endsWith("copied")
+                ? /^(Prompt|JSON) copied\b/.test(status)
                   ? s.success
                   : s.error
                 : undefined

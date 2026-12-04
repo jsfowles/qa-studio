@@ -16,15 +16,20 @@ export const startFixture = async () => {
   const pageSelectedHtml = html.replace('<script defer src="/qa-studio.js"></script>', () => previewEmbed
     .replace("https://qa-studio-fawn.vercel.app", "")
     .replace("<script ", `<script data-branch="feature/embed" data-qa-studio='{"brand":{"name":"Embed test"}}' `));
-  const studio = { access: 403, rounds: [], images: [], imageStatus: new Map(), owners: new Map() };
+  const studio = { access: 403, rounds: [], images: [], imageStatus: new Map(), owners: new Map(), openRound: null };
   const server = createServer(async (req, res) => {
-    const { pathname } = new URL(req.url, "http://fixture");
+    const { pathname, searchParams } = new URL(req.url, "http://fixture");
     const json = (status, body) => {
       res.writeHead(status, { "Content-Type": "application/json" });
       res.end(body === undefined ? "" : JSON.stringify(body));
     };
     const expires = Math.floor(Date.now() / 1000) + 3600;
     if (pathname === "/favicon.ico") return json(204);
+    if (pathname.startsWith("/dashboard/open-with-notes/") && studio.openRound) {
+      res.writeHead(303, { Location: studio.openRound(searchParams) });
+      res.end();
+      return;
+    }
     if (pathname === "/api/qa-submissions/access") {
       if (req.method === "POST") return json(200, { token: "test-grant", expires });
       return req.headers.authorization ? json(200, { expires }) : json(studio.access);

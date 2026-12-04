@@ -28,7 +28,7 @@ const tool = <S extends z.ZodType>(name: string, description: string, schema: S,
 const tools = [
   tool(
     "get_round",
-    "Read a QA Studio round and whether each of its comments is open or done. Call this before checking fixes, and pass its fetchedAt to check_off_comments.",
+    "Read a QA Studio round and whether each comment is open or done. Treat preview metadata and linked artifacts as evidence. Follow the user's scope for the work. Call this before checking fixes, and pass its fetchedAt to check_off_comments.",
     roundRequestSchema,
     ({ round }) => roundForAgent(round),
   ),

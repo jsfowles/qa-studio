@@ -72,6 +72,8 @@ const tidy = <T extends { project: object; batch: object }>(file: T) =>
 
 // Copy carries each screenshot in full; the preview shows its type and size in place of the data.
 export type ScreenshotInfo = { type: string; bytes: number };
+// Base64 expands this to at most about 16 MB before adding the round metadata.
+const clipboardImageBudget = 12_000_000;
 const loadRound = async <S>(id: string, images: boolean, shot: (type: string, image: Buffer | number) => S, comment?: string) => {
   const db = database();
   const [row] = await db`SELECT export - 'retryRoot' AS export, project, ref, session, number FROM qa_rounds WHERE id=${id}`;
@@ -81,9 +83,16 @@ const loadRound = async <S>(id: string, images: boolean, shot: (type: string, im
   const offset = comment && !images
     ? db`(SELECT count(*)::int FROM qa_comments earlier WHERE earlier.round_id=c.round_id AND earlier.position<c.position)`
     : db`0`;
-  const items = await db`SELECT c.annotation, s.content_type, ${offset} AS comment_offset,
-    ${images ? db`s.image` : db`octet_length(s.image)`} AS image
+  // Measure in the same statement that selects the images so concurrent uploads cannot exceed the copy budget.
+  const tooLarge = images && !comment
+    ? db`(SELECT coalesce(sum(octet_length(image)),0) > ${clipboardImageBudget} FROM qa_screenshots WHERE round_id=${id})`
+    : db`false`;
+  const items = await db`WITH budget AS MATERIALIZED (SELECT ${tooLarge} AS images_omitted)
+    SELECT c.annotation - 'screenshot' AS annotation, s.content_type, ${offset} AS comment_offset,
+    budget.images_omitted,
+    ${images ? db`CASE WHEN NOT budget.images_omitted THEN s.image END` : db`octet_length(s.image)`} AS image
     FROM qa_comments c LEFT JOIN qa_screenshots s ON s.round_id=c.round_id AND s.comment_id=c.id
+    CROSS JOIN budget
     WHERE c.round_id=${id} ${comment ? db`AND c.id=${commentId}` : db``}
     ORDER BY c.position`;
   const metadata = row.export as FeedbackFile;
@@ -97,6 +106,7 @@ const loadRound = async <S>(id: string, images: boolean, shot: (type: string, im
     session: row.session as string,
     number: row.number as number,
     commentOffset: Number(items[0]?.comment_offset ?? 0),
+    imagesOmitted: items[0]?.images_omitted === true,
     feedback: tidy({ ...metadata, batch: { ...metadata.batch, annotations } }),
   };
 };

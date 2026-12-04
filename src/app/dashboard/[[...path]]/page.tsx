@@ -225,14 +225,9 @@ const Dashboard = async ({ params, searchParams }: Props) => {
                     {[active.title, active.ref !== "none" && "#" + active.ref].filter(Boolean).join(" · ")}
                   </span>
                   {roundViewDestination(active.project, active.preview) && (
-                    <a
-                      className={s.pageLink}
-                      href={`/dashboard/open-with-notes/${active.id}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      Open with notes
-                    </a>
+                    <form action={`/dashboard/open-with-notes/${active.id}`} method="post" target="_blank" rel="noopener">
+                      <button type="submit" className={s.pageLink}>Open with notes</button>
+                    </form>
                   )}
                   {!active.handed && <span className={s.pill}>To review</span>}
                   {done > 0 && (

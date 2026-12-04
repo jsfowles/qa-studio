@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
 
 const mocks = vi.hoisted(() => ({ sessionUser: vi.fn(), hasSession: vi.fn() }));
 vi.mock("@/server/auth", async (original) => ({
@@ -10,7 +11,7 @@ vi.mock("@/server/auth", async (original) => ({
 
 import { issueImagePass } from "@/server/auth";
 import { GET as dashboardImage } from "@/app/dashboard/image/[round]/[comment]/route";
-import { GET as launch } from "@/app/dashboard/open-with-notes/[round]/route";
+import { GET as completeLaunch, POST as startLaunch } from "@/app/dashboard/open-with-notes/[round]/route";
 import { GET as read, POST as exchange } from "@/app/api/round-view/[round]/route";
 import { receiveRound } from "@/server/round-intake";
 import { database } from "@/server/database";
@@ -22,9 +23,12 @@ const reviewer = { name: "Sam", email: "sam@example.com", expires: Math.floor(Da
 const project = "mangomint/mt-www";
 const context = (round: string) => ({ params: Promise.resolve({ round }) });
 const pulls = { forBranch: async () => null, forCommit: async () => null, details: async () => null };
-const launchRequest = (round: string, challenge?: string, origin = preview) =>
-  new Request(`${studio}/dashboard/open-with-notes/${round}${challenge ? `?challenge=${challenge}` : ""}`, {
-    headers: { Referer: origin },
+const launchUrl = (round: string) => `${studio}/dashboard/open-with-notes/${round}`;
+const startRequest = (round: string, origin = studio) =>
+  new NextRequest(launchUrl(round), { method: "POST", headers: { Origin: origin } });
+const finishRequest = (round: string, challenge: string, launch: string, cookie: string, origin = preview) =>
+  new NextRequest(`${launchUrl(round)}?${new URLSearchParams({ challenge, "qa-round-launch": launch })}`, {
+    headers: { Referer: origin, Cookie: cookie },
   });
 const exchangeRequest = (round: string, code: string, verifier: string, origin = preview) =>
   new Request(`${studio}/api/round-view/${round}`, {
@@ -56,26 +60,33 @@ it("opens one submitted round after sign-in and serves drawings and screenshots 
   await database()`UPDATE qa_comments SET done_at=now() WHERE round_id=${round} AND id=${first.id}`;
 
   mocks.sessionUser.mockResolvedValueOnce(null);
-  expect((await launch(launchRequest(round), context(round))).headers.get("location")).toBe("/sign-in");
-  mocks.sessionUser.mockResolvedValueOnce(reviewer);
-  const launched = await launch(launchRequest(round), context(round));
+  expect((await startLaunch(startRequest(round), context(round))).headers.get("location")).toBe("/sign-in");
+  mocks.sessionUser.mockResolvedValue(reviewer);
+  expect((await startLaunch(startRequest(round, preview), context(round))).status).toBe(403);
+  const launched = await startLaunch(startRequest(round), context(round));
   expect(launched.status).toBe(303);
   const location = new URL(launched.headers.get("location")!);
   expect(location.origin).toBe(preview);
   expect(location.searchParams.get("qa-round")).toBe(round);
   expect(location.hash).toBe("");
+  const launch = location.searchParams.get("qa-round-launch")!;
+  expect(launch).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  expect(launched.headers.get("set-cookie")).toContain("HttpOnly");
+  const cookie = launched.headers.get("set-cookie")!.split(";")[0];
   const verifier = randomBytes(32).toString("base64url");
   const challenge = createHash("sha256").update(verifier).digest("base64url");
-  mocks.sessionUser.mockResolvedValueOnce(reviewer);
-  const wrong = await launch(launchRequest(round, challenge, "https://another.example"), context(round));
+  expect((await completeLaunch(finishRequest(round, challenge, launch, ""), context(round))).headers.get("location")).toContain("/dashboard/");
+  const wrong = await completeLaunch(finishRequest(round, challenge, launch, cookie, "https://another.example"), context(round));
   expect(wrong.headers.get("location")).toContain("/dashboard/");
-  mocks.sessionUser.mockResolvedValueOnce(reviewer);
-  const authorized = await launch(launchRequest(round, challenge), context(round));
+  const authorized = await completeLaunch(finishRequest(round, challenge, launch, cookie), context(round));
+  expect(new URL(authorized.headers.get("location")!).searchParams.has("qa-round-launch")).toBe(false);
+  expect((await completeLaunch(finishRequest(round, challenge, launch, cookie), context(round))).headers.get("location")).toContain("/dashboard/");
   const code = new URLSearchParams(new URL(authorized.headers.get("location")!).hash.slice(1)).get("qa-round-code")!;
   expect((await read(readRequest(round, code), context(round))).status).toBe(401);
   expect((await exchange(exchangeRequest(round, code, randomBytes(32).toString("base64url")), context(round))).status).toBe(401);
   expect((await exchange(exchangeRequest(round, code, verifier, "https://another.example"), context(round))).status).toBe(401);
   const { token } = await (await exchange(exchangeRequest(round, code, verifier), context(round))).json();
+  expect((await exchange(exchangeRequest(round, code, verifier), context(round))).status).toBe(401);
 
   expect((await read(readRequest(round), context(round))).status).toBe(401);
   expect((await read(readRequest(round, token, "", "https://another.example"), context(round))).status).toBe(401);

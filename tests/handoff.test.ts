@@ -38,13 +38,13 @@ it("copies the round's JSON, or the prompt by itself without loading images", as
     project: { previewUrl: "https://example.test" },
     batch: { annotations: [{ id: "c1", screenshot: "data:image/png;base64,YQ==" }] },
   };
-  mocks.round.mockResolvedValue({ project: "org/site", ref: "42", session: "42", number: 2, feedback });
-  expect(await handoffText("round", "JSON")).toBe(JSON.stringify(feedback, null, 2));
+  mocks.round.mockResolvedValue({ project: "org/site", ref: "42", session: "42", number: 2, feedback, imagesOmitted: false });
+  expect(await handoffText("round", "JSON")).toEqual({ text: JSON.stringify(feedback, null, 2), imagesOmitted: false });
 
   const preview = { id: "round", project: "org/site", feedback };
   mocks.preview.mockResolvedValue(preview);
   mocks.prompt.mockResolvedValue("# QA round for site");
-  expect(await handoffText("round", "Prompt")).toBe("# QA round for site");
+  expect(await handoffText("round", "Prompt")).toEqual({ text: "# QA round for site", imagesOmitted: false });
   expect(mocks.prompt).toHaveBeenCalledWith(preview, "https://qa.example");
   expect(mocks.round).toHaveBeenCalledOnce();
   expect(mocks.query).not.toHaveBeenCalled();
@@ -54,11 +54,11 @@ it("copies one comment's JSON or prompt when a comment is named", async () => {
   mocks.session.mockResolvedValue(true);
   const annotation = { id: "c1", screenshot: "data:image/png;base64,YQ==" };
   const feedback = { project: { previewUrl: "https://example.test" }, batch: { annotations: [annotation] } };
-  mocks.round.mockResolvedValue({ project: "org/site", feedback });
+  mocks.round.mockResolvedValue({ project: "org/site", feedback, imagesOmitted: false });
   mocks.preview.mockResolvedValue({ id: "round", project: "org/site", feedback });
   mocks.prompt.mockResolvedValue("# QA round for site");
 
-  expect(await handoffText("round", "JSON", "c1")).toBe(JSON.stringify(annotation, null, 2));
+  expect(await handoffText("round", "JSON", "c1")).toEqual({ text: JSON.stringify(annotation, null, 2), imagesOmitted: false });
   expect(mocks.round).toHaveBeenCalledWith("round", "c1");
   await handoffText("round", "Prompt", "c1");
   expect(mocks.preview).toHaveBeenCalledWith("round", "c1");

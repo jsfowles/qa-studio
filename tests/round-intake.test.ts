@@ -154,7 +154,7 @@ it.each(["current", "legacy"])("keeps each reviewer's receipt and images separat
   const second = await receiveRound(sent, from, other, noPulls);
   expect(second).toMatchObject({ status: "created", number: 2 });
   expect(second!.id).not.toBe(firstId);
-  const target = { project, round: second!.id, comment: comment.id };
+  const target = { project, origin: preview, round: second!.id, comment: comment.id };
   const image = { type: "image/png", bytes: pngBytes };
   expect(await attachImage({ ...target, round: firstId }, other, image)).toBe(false);
   expect(await attachImage(target, other, image)).toBe(true);
@@ -324,6 +324,26 @@ it("keeps an image sent with its comment", async () => {
   expect((await roundExport(receipt!.id))?.feedback.batch.annotations[0].screenshot).toBe(pngImage);
 });
 
+it("copies oversized rounds without images and still copies each comment's image", async () => {
+  const { project, from } = fresh();
+  const comments = Array.from({ length: 7 }, (_, index) => `Screenshot ${index + 1}`);
+  const sent = widgetExport({ project, comments });
+  const { id } = (await receiveRound(sent, from, reviewer, noPulls))!;
+  const bytes = Buffer.alloc(2_000_000);
+  for (const { id: comment } of sent.batch.annotations) {
+    expect(await attachImage({ round: id, comment, ...from }, reviewer, { type: "image/png", bytes })).toBe(true);
+  }
+
+  const all = await roundExport(id);
+  expect(all?.imagesOmitted).toBe(true);
+  expect(all?.feedback.batch.annotations.map(({ screenshot }) => screenshot)).toEqual(Array(7).fill(null));
+  const one = await roundExport(id, sent.batch.annotations[0].id);
+  expect(one?.imagesOmitted).toBe(false);
+  expect(one?.feedback.batch.annotations[0].screenshot).toHaveLength("data:image/png;base64,".length + Math.ceil(bytes.length / 3) * 4);
+  const preview = await roundPreview(id);
+  expect(preview?.feedback.batch.annotations[0].screenshot).toEqual({ type: "image/png", bytes: bytes.length });
+});
+
 it("hands off a round with its project's brief and a day-long link to each image", async () => {
   const project = "mangomint/mt-grove";
   const sent = widgetExport({ project, branch: "main", comments: ["Match this reference.", "No image here."], screenshot: pngImage });
@@ -485,12 +505,13 @@ it("adds an image that arrives after its comment, from the reviewer who sent the
   const sent = widgetExport({ project, comments: ["With an image.", "Without one."] });
   const receipt = await receiveRound(sent, from, reviewer, noPulls);
   const [withImage] = sent.batch.annotations;
-  const target = { round: receipt!.id, comment: withImage.id, project };
+  const target = { round: receipt!.id, comment: withImage.id, project, origin: preview };
   const image = { type: "image/png", bytes: pngBytes };
 
   expect(await attachImage(target, { name: "Someone Else", email: "else@example.com" }, image)).toBe(false);
   expect(await attachImage({ ...target, comment: randomUUID() }, reviewer, image)).toBe(false);
   expect(await attachImage({ ...target, project: "another/project" }, reviewer, image)).toBe(false);
+  expect(await attachImage({ ...target, origin: "https://deploy-preview-1550--mangomint-www.netlify.app" }, reviewer, image)).toBe(false);
   expect(await attachImage(target, reviewer, { type: "image/jpeg", bytes: Buffer.from("an earlier image") })).toBe(true);
   expect(await attachImage(target, reviewer, image)).toBe(true);
 
@@ -565,10 +586,10 @@ it("routes an expanded retry to its owning rounds and only announces new comment
   await deliver();
   expect(JSON.parse(String(slack.mock.calls[0][1]?.body)).text).toContain("1 comment\n");
   const image = { type: "image/png", bytes: pngBytes };
-  expect(await attachImage({ project, round: owners[a.id], comment: a.id }, reviewer, image)).toBe(true);
+  expect(await attachImage({ project, origin: preview, round: owners[a.id], comment: a.id }, reviewer, image)).toBe(true);
   await database()`UPDATE qa_rounds SET created_at=now() - interval '25 hours' WHERE id=${first.id}`;
-  expect(await attachImage({ project, round: first.id, comment: a.id }, reviewer, image)).toBe(false);
-  expect(await attachImage({ project, round: owners[c.id], comment: c.id }, reviewer, image)).toBe(true);
+  expect(await attachImage({ project, origin: preview, round: first.id, comment: a.id }, reviewer, image)).toBe(false);
+  expect(await attachImage({ project, origin: preview, round: owners[c.id], comment: c.id }, reviewer, image)).toBe(true);
   expect((await roundExport(next.id))?.feedback).not.toHaveProperty("retryRoot");
   const [d] = widgetExport({ project }).batch.annotations;
   sent.batch.annotations.push(d);

@@ -75,13 +75,15 @@ const toLines = (v: unknown, folds: Set<string>, depth = 0, key?: string, comma 
 };
 
 /** Copies text that is still loading. The clipboard write starts during the click, which Safari requires. */
-export const writeClipboard = async (text: Promise<string>) => {
+export const copyHandoff = async (kind: Kind, data: ReturnType<typeof handoffText>) => {
+  const text = data.then(({ text }) => text);
   if (typeof ClipboardItem !== "undefined" && navigator.clipboard.write) {
     const blob = text.then((value) => new Blob([value], { type: "text/plain" }));
     await navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]);
   } else {
     await navigator.clipboard.writeText(await text);
   }
+  return (await data).imagesOmitted ? "JSON copied without images. Copy each comment to include its image." : `${kind} copied`;
 };
 
 /** The round's prompt and JSON, or one comment's when `comment` is given. */
@@ -122,8 +124,7 @@ export const HandoffPreview = ({
   const copy = async (kind: Kind) => {
     setBusy(true);
     try {
-      await writeClipboard(handoffText(id, kind, comment?.id));
-      setStatus(`${kind} copied`);
+      setStatus(await copyHandoff(kind, handoffText(id, kind, comment?.id)));
     } catch {
       setStatus("Copy failed. Try again.");
     } finally {
@@ -178,7 +179,7 @@ export const HandoffPreview = ({
       </div>
     );
 
-  const copied = status === `${tab} copied`;
+  const copied = status.startsWith(`${tab} copied`);
 
   return (
     <>

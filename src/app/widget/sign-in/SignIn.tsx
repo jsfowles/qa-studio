@@ -1,17 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import GoogleSignIn from "@/app/sign-in/GoogleSignIn";
+import styles from "./SignIn.module.scss";
 
-type Props = { project: string; target: string; challenge: string; clientId: string; domain: string };
+type Props = { project: string; target: string; challenge: string; clientId: string; domain: string; signedIn: boolean };
 
-const SignIn = ({ project, target, challenge, clientId, domain }: Props) => {
-  const [state, setState] = useState<"checking" | "login" | "error">("checking");
+const SignIn = ({ project, target, challenge, clientId, domain, signedIn }: Props) => {
+  const [state, setState] = useState<"ready" | "sending" | "login" | "error">(signedIn ? "ready" : "login");
   const busy = useRef(false);
-  const finish = useCallback(async () => {
+  const finish = async () => {
     if (busy.current) return;
     busy.current = true;
-    setState("checking");
+    setState("sending");
     try {
       const dest = new URL(target);
       const params = new URLSearchParams({ project, origin: dest.origin });
@@ -25,13 +26,16 @@ const SignIn = ({ project, target, challenge, clientId, domain }: Props) => {
       location.replace(dest.href);
     } catch { setState("error"); }
     finally { busy.current = false; }
-  }, [project, target, challenge]);
-  useEffect(() => { void finish(); }, [finish]);
-  if (state === "login") return <><p>Use your work Google account to enable QA on {new URL(target).host}.</p>
-    <GoogleSignIn clientId={clientId} domain={domain} onSignedIn={finish} /></>;
-  if (state === "error") return <><p role="alert">Couldn’t open QA Studio. Return to the preview or try again.</p>
-    <button onClick={finish}>Try again</button></>;
-  return <p role="status">Checking your session…</p>;
+  };
+  return <>
+    <p>Allow <strong>{new URL(target).host}</strong> to submit QA as you until your sign-in expires.</p>
+    {state === "login" ? <GoogleSignIn clientId={clientId} domain={domain} onSignedIn={() => setState("ready")} /> : <>
+      {state === "error" && <p role="alert">Couldn’t connect to QA Studio. Your drafts are kept.</p>}
+      <button className={styles.submit} onClick={finish} disabled={state === "sending"}>
+        {state === "sending" ? "Returning to preview…" : "Submit QA"}
+      </button>
+    </>}
+  </>;
 };
 
 export default SignIn;

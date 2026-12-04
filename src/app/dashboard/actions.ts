@@ -22,11 +22,11 @@ const pick = <T extends { feedback: { batch: { annotations: { id: string }[] } }
 export const handoffText = async (id: string, kind: "JSON" | "Prompt", comment?: string) => {
   if (!(await hasSession())) throw new Error("Sign in to copy a round.");
   if (kind === "JSON") {
-    const { json } = pick(await roundExport(id, comment), comment);
-    return JSON.stringify(json, null, 2);
+    const { json, round } = pick(await roundExport(id, comment), comment);
+    return { text: JSON.stringify(json, null, 2), imagesOmitted: round.imagesOmitted };
   }
   const { round } = pick(await roundPreview(id, comment), comment);
-  return handoffPrompt(round, await origin());
+  return { text: await handoffPrompt(round, await origin()), imagesOmitted: false };
 };
 
 export const handoffPreview = async (id: string, comment?: string) => {

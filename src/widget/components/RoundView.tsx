@@ -301,7 +301,7 @@ export const RoundView = ({ round, studio, token }: { round: string; studio: str
   return (
     <section className={s.panel} aria-label="Round notes">
       <div className={s.panelBody} role="status">
-        {failed || token === "" ? <p>Round notes couldn’t load. <a href={studio + "/dashboard"}>Open the dashboard</a> to try again.</p> :
+        {failed || token === "" ? <p>Round notes couldn’t load. <a href={`${studio}/dashboard/open-with-notes/${round}`}>Open this round in QA Studio</a> to try again.</p> :
           <p>Loading round notes…</p>}
       </div>
     </section>

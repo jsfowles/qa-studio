@@ -11,3 +11,13 @@
   h1 { margin: 0; font-size: 28px; }
   p { margin: 12px 0 24px; }
 }
+.submit {
+  appearance: none;
+  font: inherit;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--qa-tile);
+  color: var(--qa-select);
+  cursor: pointer;
+}

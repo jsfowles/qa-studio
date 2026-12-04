@@ -1,7 +1,7 @@
 import { expect } from "@playwright/test";
 import { openDrafts } from "./widget.mjs";
 
-export const checkViewer = async (preview, copied, { bundles, pageSelectedHtml }) => {
+export const checkViewer = async (preview, copied, { bundles, pageSelectedHtml, studio }) => {
   const previewUrl = preview.url();
   const savedRound = "a".repeat(64);
   const note = { ...copied.batch.annotations[0], done: false, drawing: false, image: false };
@@ -56,11 +56,16 @@ export const checkViewer = async (preview, copied, { bundles, pageSelectedHtml }
 
   await preview.route(previewUrl + "**", route => route.fulfill({ contentType: "text/html", body: pageSelectedHtml }));
   const handoffKey = "qa-studio:round:" + new URL(previewUrl).origin + ":" + savedRound;
-  await preview.evaluate(key => {
-    sessionStorage.removeItem(key);
-    sessionStorage.setItem(key + ":verifier", JSON.stringify({ verifier: "fixture-verifier" }));
-  }, handoffKey);
+  await preview.evaluate(key => sessionStorage.removeItem(key), handoffKey);
   let exchange;
+  const launch = "l".repeat(43);
+  let challenge;
+  let receivedLaunch;
+  studio.openRound = (params) => {
+    receivedLaunch = params.get("qa-round-launch");
+    challenge = params.get("challenge");
+    return savedUrl + "#qa-round-code=fixture-code";
+  };
   await preview.route("**/api/round-view/" + savedRound, route => {
     if (route.request().method() !== "POST") return route.fallback();
     exchange = route.request().postDataJSON();
@@ -68,11 +73,18 @@ export const checkViewer = async (preview, copied, { bundles, pageSelectedHtml }
   });
   const noteId = note.id;
   const noteUrl = savedUrl + "&qa-note=" + noteId;
-  await preview.goto(noteUrl + "#qa-round-code=fixture-code");
-  await expect(preview.locator(`button[data-note="${noteId}"]`)).toHaveAttribute("aria-pressed", "true");
-  expect(preview.url()).toBe(noteUrl);
-  expect(exchange).toEqual({ code: "fixture-code", verifier: "fixture-verifier" });
+  await preview.goto(noteUrl);
+  await expect(preview.getByRole("link", { name: "Open this round in QA Studio" })).toBeVisible();
+  expect(challenge).toBeUndefined();
   expect(requestedBundles.splice(0)).toEqual(["/qa-round.js"]);
+  await preview.goto(noteUrl + "&qa-round-launch=" + launch);
+  await expect(preview.locator(`button[data-note="${noteId}"]`)).toHaveAttribute("aria-pressed", "true");
+  studio.openRound = null;
+  expect(preview.url()).toBe(noteUrl);
+  expect(receivedLaunch).toBe(launch);
+  expect(challenge).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  expect(exchange).toEqual({ code: "fixture-code", verifier: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/) });
+  expect(requestedBundles.splice(0)).toEqual(["/qa-round.js", "/qa-studio.js", "/qa-round.js", "/qa-round.js"]);
   await checkFrame(["/qa-round.js"]);
 
   const authorButton = preview.getByRole("button", { name: "Comment", exact: true });

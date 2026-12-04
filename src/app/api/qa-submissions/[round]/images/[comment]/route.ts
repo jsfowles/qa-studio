@@ -22,7 +22,7 @@ export const PUT = async (request: Request, { params }: Context) => {
   const { round, comment } = await params;
   if (!isRoundId(round) || !isCommentId(comment.toLowerCase())) return from.reply(404);
   try {
-    return from.reply((await attachImage({ round, comment, project: from.project }, reviewer, { type, bytes })) ? 204 : 404);
+    return from.reply((await attachImage({ round, comment, project: from.project, origin: from.origin }, reviewer, { type, bytes })) ? 204 : 404);
   } catch {
     return from.reply(503);
   }

@@ -6,8 +6,10 @@ import type { NoteDrawing, RoundNote, ViewedRound } from "@/widget/round-view";
 import { getAuthConfig } from "./auth";
 import { database } from "./database";
 import { isProjectPreview } from "./projects";
+import { storeCode, takeCode, type Reviewer } from "./preview-access";
 
-const audience = "qa-studio-round-view";
+const audience = "qa-studio-round-view-approved";
+type SignedInReviewer = Reviewer & { expires: number };
 
 export const roundViewDestination = (project: string, saved: string | null) => {
   const url = URL.parse(saved ?? "");
@@ -24,15 +26,12 @@ export const roundViewDestination = (project: string, saved: string | null) => {
   return null;
 };
 
-const handoffAudience = "qa-studio-round-handoff";
 const now = () => Math.floor(Date.now() / 1000);
 
-const sign = async (
-  round: string, origin: string, audience: string, expires: number, extra: Record<string, string | number> = {},
-) => {
+const sign = async (round: string, origin: string, expires: number) => {
   const config = getAuthConfig();
   if (!config) return null;
-  return new SignJWT({ origin, ...extra })
+  return new SignJWT({ origin })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuer("qa-studio")
     .setAudience(audience)
@@ -41,10 +40,17 @@ const sign = async (
     .sign(config.secret);
 };
 
-export const issueRoundHandoff = (round: string, origin: string, challenge: string, sessionExpires: number) =>
-  sign(round, origin, handoffAudience, Math.min(sessionExpires, now() + 120), { challenge, sessionExpires });
+export const startRoundLaunch = (round: string, origin: string, launch: string, reviewer: SignedInReviewer) =>
+  storeCode(`launch:${round}`, origin, launch, reviewer);
 
-const verify = async (request: Request, round: string, token: string, audience: string) => {
+export const finishRoundLaunch = async (
+  round: string, origin: string, launch: string, secret: string, challenge: string, reviewer: SignedInReviewer,
+) => {
+  if (!(await takeCode(`launch:${round}`, origin, launch, secret, reviewer))) return null;
+  return storeCode(`view:${round}`, origin, challenge, reviewer);
+};
+
+const verify = async (request: Request, round: string, token: string) => {
   const origin = request.headers.get("origin");
   const config = getAuthConfig();
   if (!origin || !config || !token) return null;
@@ -63,17 +69,19 @@ const verify = async (request: Request, round: string, token: string, audience: 
 };
 
 export const exchangeRoundHandoff = async (request: Request, round: string, code: string, verifier: string) => {
-  const result = await verify(request, round, code, handoffAudience);
+  const origin = request.headers.get("origin");
+  if (!origin) return null;
   const challenge = createHash("sha256").update(verifier).digest("base64url");
-  if (!result || result.payload.challenge !== challenge || typeof result.payload.sessionExpires !== "number") return null;
-  const expires = Math.min(result.payload.sessionExpires, now() + 3600);
-  const token = await sign(round, result.origin, audience, expires);
+  const row = await takeCode(`view:${round}`, origin, challenge, code);
+  if (!row) return null;
+  const expires = Math.min(Number(row.session_exp), now() + 3600);
+  const token = await sign(round, origin, expires);
   return token ? { token, expires } : null;
 };
 
 export const roundViewRequest = async (request: Request, round: string) => {
   const token = request.headers.get("authorization")?.match(/^Bearer (\S+)$/)?.[1] ?? "";
-  return Boolean(await verify(request, round, token, audience));
+  return Boolean(await verify(request, round, token));
 };
 
 export const roundDestination = async (id: string) => {
