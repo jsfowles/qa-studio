@@ -529,8 +529,8 @@
   box-sizing: border-box;
   border: 1px solid var(--qa-rim);
   border-radius: var(--qa-radius-pill);
-  background: color-mix(in srgb, var(--priority) 14%, transparent);
-  color: var(--qa-ink);
+  background: var(--priority);
+  color: var(--qa-page);
   font-size: var(--qa-text-sm);
   font-weight: 500;
 }
