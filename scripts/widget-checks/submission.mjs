@@ -2,6 +2,7 @@ import { expect } from "@playwright/test";
 import { openDrafts, stubClipboard } from "./widget.mjs";
 
 export const checkSubmission = async (preview, url, studio) => {
+  studio.icons.length = 0;
   await preview.addInitScript(stubClipboard);
   const previewUrl = new URL("/project/", url).href;
   await preview.goto(previewUrl);
@@ -29,12 +30,22 @@ export const checkSubmission = async (preview, url, studio) => {
   expect(signIn.get("target")).toBe(previewUrl);
   expect(signIn.get("challenge")).toMatch(/^[A-Za-z0-9_-]{43}$/);
 
+  // QA Studio stalls on the icon. The round's receipt shouldn't wait for it.
+  let release;
+  studio.iconHold = new Promise((done) => { release = done; });
   await preview.goto(previewUrl + "#qaStudioCode=" + "c".repeat(43));
   const back = preview.getByRole("complementary", { name: "QA Studio" });
   await expect(back.locator("#qa-round-receipt")).toContainText("1 comment sent to QA Studio.");
   expect(preview.url()).toBe(previewUrl);
   expect(studio.rounds).toHaveLength(1);
   expect(studio.rounds[0].authorization).toBe("Bearer test-grant");
+  // The page's SVG icon ranks above its 32px PNG link, and arrives drawn as a 64px PNG.
+  expect(studio.icons).toHaveLength(1);
+  expect(studio.icons[0]).toMatchObject({ authorization: "Bearer test-grant", type: "image/png", source: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/) });
+  expect(studio.icons[0].bytes.subarray(1, 4).toString()).toBe("PNG");
+  expect(studio.icons[0].bytes.readUInt32BE(16)).toBe(64);
+  release();
+  studio.iconHold = null;
   expect(studio.rounds[0].export).not.toHaveProperty("prompt");
   expect(studio.rounds[0].export.project).toMatchObject({ branch: "jakef/grow-130-cards", deploy: "6b08ee1f4b5ae7454f730a58", commit: "975ab34c7" });
   expect(studio.rounds[0].export.batch.annotations.map((item) => item.comment)).toEqual(["Sent after signing in."]);

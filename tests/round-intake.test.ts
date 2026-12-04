@@ -4,6 +4,7 @@ import { after } from "next/server";
 import { GET as readImage } from "@/app/dashboard/image/[round]/[comment]/route";
 import { POST as sendRound } from "@/app/api/qa-submissions/route";
 import { PUT as sendImage } from "@/app/api/qa-submissions/[round]/images/[comment]/route";
+import { PUT as sendIcon } from "@/app/api/qa-submissions/icon/route";
 import { database } from "@/server/database";
 import { handoffPrompt, linkBranch, listRounds, removeFromDashboard, roundComments, roundExport, roundPreview } from "@/server/dashboard";
 import { exchangeCode, issueCode } from "@/server/preview-access";
@@ -48,6 +49,7 @@ it("applies each migration once", async () => {
     "001-rounds-and-sessions.sql",
     "002-one-session-rule.sql",
     "003-check-offs.sql",
+    "004-project-icons.sql",
   ]);
 });
 
@@ -711,6 +713,36 @@ it("posts once for a saved round and accepts its image separately", async () => 
   expect((await put({ ...signedIn, "Content-Type": "image/png" })).status).toBe(204);
   expect((await roundComments(id))[0].image).toBe(true);
   expect(after).toHaveBeenCalledTimes(1);
+});
+
+it("keeps the latest icon from a project's preview, once the project has a round", async () => {
+  const { project, signedIn, submit } = await roundRequests();
+  const source = "s".repeat(43);
+  const put = (headers: Record<string, string>, body: Buffer = pngBytes, query = `&source=${source}`) =>
+    sendIcon(new Request(`https://qa.example/api/qa-submissions/icon?project=${encodeURIComponent(project)}${query}`, { method: "PUT", headers, body: new Uint8Array(body) }));
+  const png = { ...signedIn, "Content-Type": "image/png" };
+  const icon = async () => (await database()<{ icon: Buffer | null; icon_source: string | null }[]>`
+    SELECT icon, icon_source FROM qa_projects WHERE id=${project}`)[0];
+  await removeFromDashboard({ kind: "project", project });
+
+  expect((await put({ Origin: "https://evil.example", "Content-Type": "image/png" })).status).toBe(403);
+  expect((await put({ Origin: preview, "Content-Type": "image/png" })).status).toBe(401);
+  expect((await put({ ...signedIn, "Content-Type": "image/svg+xml" }, Buffer.from("<svg/>"))).status).toBe(415);
+  expect((await put(png, pngBytes, "&source=short")).status).toBe(400);
+  expect((await put(png, Buffer.from("<svg onload=alert(1)/>"))).status).toBe(400);
+  expect((await put(png, Buffer.concat([pngBytes, Buffer.alloc(100_000)]))).status).toBe(413);
+  // No round yet, so the icon can't put a project on the dashboard.
+  expect((await put(png)).status).toBe(404);
+  expect(await icon()).toBeUndefined();
+
+  expect((await submit()).status).toBe(201);
+  const saved = await put(png);
+  expect(saved.status).toBe(204);
+  expect(saved.headers.get("Access-Control-Allow-Origin")).toBe(preview);
+  expect(await icon()).toEqual({ icon: pngBytes, icon_source: source });
+  const next = "n".repeat(43);
+  expect((await put(png, pngBytes, `&source=${next}`)).status).toBe(204);
+  expect((await icon()).icon_source).toBe(next);
 });
 
 it.each([

@@ -1,3 +1,4 @@
+import { siteIcon } from "./site-icon";
 import type { Annotation } from "./model";
 
 type Grant = { token: string; expires: number };
@@ -18,8 +19,8 @@ export type ProjectConnection = {
 const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes))
   .replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 
-const digest = async (text: string) =>
-  base64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))));
+const sha256 = async (data: BufferSource) => base64url(new Uint8Array(await crypto.subtle.digest("SHA-256", data)));
+const digest = (text: string) => sha256(new TextEncoder().encode(text));
 
 export const previewChallenge = async () => {
   const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
@@ -38,6 +39,7 @@ export const connectProject = (studio: string, project: ProjectConnection["proje
   const key = `qa-studio:access:${studio}:${project.id}`;
   const pendingKey = key + ":return";
   const imageKey = key + ":unconfirmed";
+  const iconKey = `qa-studio:icon:${studio}:${project.id}`;
   let imageProgress: Record<string, string> | undefined;
   const readProgress = (): Record<string, string> => {
     try {
@@ -117,6 +119,19 @@ export const connectProject = (studio: string, project: ProjectConnection["proje
       body: Uint8Array.from(atob(data), (char) => char.charCodeAt(0)), signal: AbortSignal.timeout(30000) }).catch(() => null);
   };
 
+  // The project keeps the latest icon. This tab sends each icon file once.
+  const sendIcon = async (token: string) => {
+    const icon = await siteIcon();
+    if (!icon) return;
+    const source = await sha256(icon.source);
+    try { if (sessionStorage.getItem(iconKey) === source) return; } catch { /* Send it again. */ }
+    const target = endpoint("/api/qa-submissions/icon");
+    target.searchParams.set("source", source);
+    const response = await fetch(target, { method: "PUT", credentials: "omit",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "image/png" }, body: icon.png, signal: AbortSignal.timeout(15000) });
+    if (response.ok) try { sessionStorage.setItem(iconKey, source); } catch { /* The next send repeats it. */ }
+  };
+
   return {
     project,
     returnedFromSignIn: async () => {
@@ -156,6 +171,8 @@ export const connectProject = (studio: string, project: ProjectConnection["proje
       if (!response.ok) throw new Error((await response.json().catch(() => null))?.error || "Couldn’t submit QA. Your drafts are kept.");
 
       const { id, rounds } = await response.json() as { id: string; rounds?: Record<string, string> };
+      // The icon is extra. It never fails the round and holds up its result for at most two seconds.
+      const icon = sendIcon(token).catch(() => {});
       const previous = imageProgress ?? readProgress();
       const progress: Record<string, string> = {};
       const uploaded = new Map<string, string>();
@@ -196,6 +213,7 @@ export const connectProject = (studio: string, project: ProjectConnection["proje
         if (retryableImages) sessionStorage.setItem(imageKey, JSON.stringify({ progress }));
         else sessionStorage.removeItem(imageKey);
       } catch { /* Keep the result in memory when storage is unavailable. */ }
+      await Promise.race([icon, new Promise((done) => setTimeout(done, 2000))]);
       return {
         completed: annotations.filter(item => !pending.has(rounds?.[item.id] ?? id)),
         retryableImages,

@@ -159,3 +159,13 @@ export const attachImage = async (
     WHERE (SELECT handed_at IS NULL FROM qa_rounds WHERE id=excluded.round_id)`;
   return true;
 });
+
+export const iconLimit = 100_000;
+const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+export const isPng = (bytes: Buffer) => bytes.subarray(0, 8).equals(pngSignature);
+
+/** Keeps the latest icon read from a project's preview. False when the project isn't on the dashboard. */
+export const saveIcon = async (project: string, icon: { bytes: Buffer; source: string }) => {
+  const saved = await database()`UPDATE qa_projects SET icon=${icon.bytes}, icon_source=${icon.source}, icon_at=now() WHERE id=${project}`;
+  return saved.count > 0;
+};
