@@ -21,6 +21,7 @@ import {
   branchPullsUrl,
   commentAnchor,
   day,
+  exactRoundPath,
   overview,
   plural,
   pullRequests,
@@ -45,7 +46,7 @@ export const viewport: Viewport = { colorScheme: "dark" };
 
 type Props = {
   params: Promise<{ path?: string[] }>;
-  searchParams: Promise<{ round?: string | string[] }>;
+  searchParams: Promise<Partial<Record<"round" | "status" | "sort", string | string[]>>>;
 };
 
 const Byline = ({ round }: { round: Round }) => (
@@ -103,6 +104,52 @@ const RoundTabs = ({ group, active, open }: { group: Round[]; active: Round; ope
 };
 
 type Comment = Awaited<ReturnType<typeof roundComments>>[number];
+type NumberedComment = { item: Comment; n: number };
+type CommentView = { status: "all" | "open" | "verified"; sort: "original" | "high" | "low" };
+
+const viewGroups = [
+  { key: "status", label: "Status", options: [["all", "All"], ["open", "Open"], ["verified", "Verified"]] },
+  { key: "sort", label: "Sort by", options: [["original", "Original order"], ["high", "High priority first"], ["low", "Low priority first"]] },
+] as const;
+
+const RoundViewMenu = ({ href, view }: { href: string; view: CommentView }) => {
+  const [path, query] = href.split("?");
+  return (
+    <div className={s.view}>
+      <button type="button" className={s.viewTrigger} popoverTarget="round-view"
+        data-active={view.status !== "all" || view.sort !== "original" || undefined}>
+        View <ChevronDown aria-hidden="true" />
+      </button>
+      <div id="round-view" popover="auto" className={s.viewMenu}>
+        {viewGroups.map(({ key, label, options }) => (
+          <div key={key} role="group" aria-labelledby={`round-view-${key}`}>
+            <p id={`round-view-${key}`}>{label}</p>
+            {options.map(([value, name]) => {
+              const next = { ...view, [key]: value };
+              const params = new URLSearchParams(query);
+              if (next.status !== "all") params.set("status", next.status);
+              if (next.sort !== "original") params.set("sort", next.sort);
+              const current = view[key] === value;
+              return (
+                <Link key={value} href={params.size ? `${path}?${params}` : path}
+                  scroll={false} aria-current={current || undefined}>
+                  {name}{current && <Check aria-hidden="true" />}
+                </Link>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+const priorities = Object.keys(priorityNames);
+const sortComments = (comments: NumberedComment[], sort: CommentView["sort"]) => {
+  if (sort === "original") return comments;
+  const direction = sort === "high" ? 1 : -1;
+  return [...comments].sort((a, b) => direction * (priorities.indexOf(a.item.priority) - priorities.indexOf(b.item.priority)));
+};
 
 const CommentFacts = ({ item }: { item: Comment }) => {
   const { breakpoint, path, selector, url, viewport } = item.capture;
@@ -196,7 +243,11 @@ const Dashboard = async ({ params, searchParams }: Props) => {
   const rounds = await listRounds(project, session);
   const group = session ? rounds : [];
   if (session && !group.length) notFound();
-  const selected = (await searchParams).round;
+  const { round: selected, status, sort } = await searchParams;
+  const view: CommentView = {
+    status: status === "open" || status === "verified" ? status : "all",
+    sort: sort === "high" || sort === "low" ? sort : "original",
+  };
   const exact = typeof selected === "string" && /^[0-9a-f]{64}$/.test(selected);
   const active = exact
     ? group.find((r) => r.id === selected)
@@ -218,6 +269,8 @@ const Dashboard = async ({ params, searchParams }: Props) => {
   const numbered = (comments ?? []).map((item, i) => ({ item, n: i + 1 }));
   const openComments = numbered.filter(({ item }) => !item.done);
   const verified = numbered.filter(({ item }) => item.done);
+  const visibleOpen = view.status === "verified" ? [] : sortComments(openComments, view.sort);
+  const visibleVerified = view.status === "open" ? [] : sortComments(verified, view.sort);
   const openPriorities = openComments.reduce((counts, { item }) => {
     counts[item.priority]++;
     return counts;
@@ -350,6 +403,7 @@ const Dashboard = async ({ params, searchParams }: Props) => {
                         <button type="submit"><MapPin aria-hidden="true" />Open with notes</button>
                       </form>
                     )}
+                    <RoundViewMenu href={exact ? exactRoundPath(active) : roundPath(active, group[0])} view={view} />
                     <div className={s.roundActions}>
                       <RemoveItem
                         target={{ kind: "round", project: active.project, session: active.session, id: active.id }}
@@ -359,12 +413,17 @@ const Dashboard = async ({ params, searchParams }: Props) => {
                       />
                     </div>
                   </div>
-                  {openComments.map(({ item, n }) => <CommentRow key={item.id} item={item} n={n} round={active} total={comments.length} />)}
-                  {verified.length > 0 && (
+                  {visibleOpen.map(({ item, n }) => <CommentRow key={item.id} item={item} n={n} round={active} total={comments.length} />)}
+                  {visibleVerified.length > 0 && (
                     <>
                       <p className={s.verifiedGroup}><Check aria-hidden="true" />{verified.length} verified by an agent</p>
-                      {verified.map(({ item, n }) => <CommentRow key={item.id} item={item} n={n} round={active} total={comments.length} />)}
+                      {visibleVerified.map(({ item, n }) => <CommentRow key={item.id} item={item} n={n} round={active} total={comments.length} />)}
                     </>
+                  )}
+                  {!visibleOpen.length && !visibleVerified.length && (
+                    <p className={s.emptyComments}>
+                      {view.status === "all" ? "No comments in this round." : `No ${view.status} comments.`}
+                    </p>
                   )}
                 </section>
               </div>
