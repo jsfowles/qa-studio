@@ -44,6 +44,7 @@ const round: Round = {
   openPriorities: { high: 1, medium: 0, low: 0 },
   firstHigh: "Check the contrast.",
   pr_title: "Add comparison cards",
+  pr_author: "sam-dev",
   merged: null,
 };
 const open = (path: string[], search: Record<string, string> = {}) =>

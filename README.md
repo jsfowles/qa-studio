@@ -10,7 +10,7 @@ Add the public script once in the site's preview layout.
 <script defer src="https://qa-studio-fawn.vercel.app/qa-studio.js" data-project="mangomint/mt-www"></script>
 ```
 
-With `data-project`, the Drafts panel adds **Submit QA**. A reviewer comments and copies JSON without signing in, and signs in with their work Google account the first time they submit. QA Studio accepts rounds only from the preview hosts listed for the project in `src/server/projects.ts`. Add `data-branch` so a round can be matched to its pull request, and `data-deploy` and `data-commit` to record which build was reviewed. Without `data-project`, the widget copies JSON and has no Submit button.
+With `data-project`, the Drafts panel adds **Submit QA**. A reviewer comments and copies JSON without signing in, and signs in with their work Google account the first time they submit. QA Studio accepts rounds only from the preview hosts listed for the project in `src/server/projects.ts`. Add `data-branch-url` with the allowed HTTPS branch-preview origin to offer a link to the same page when a deployment is unsupported. On Vercel, prefix `VERCEL_BRANCH_URL` with `https://`. Saved drafts can still be copied as JSON. Add `data-branch` so a round can be matched to its pull request and show who opened it, and `data-deploy` and `data-commit` to record which build was reviewed. Without `data-project`, the widget copies JSON and has no Submit button.
 
 To load only the viewer on saved-round links, replace the tag above with the [page-selected embed snippet](sandbox/preview-embed.html) just before `</body>` in the preview layout. Keep your existing `data-project`, build metadata, and `data-qa-studio` settings on its opening tag. Use your site's inline-script nonce if required. Regular previews load the comment widget. If the viewer download fails, the snippet opens the comment widget.
 
@@ -41,7 +41,7 @@ To send new round notifications to private `#qa-studio` in the Mangomint workspa
 3. In the QA Studio Vercel project's **Environment Variables**, add `QA_SLACK_WEBHOOK_URL` as a **Secret** for **Production** only. Paste the URL from Slack directly into Vercel.
 4. Add `QA_DASHBOARD_ORIGIN` as a **Config** variable for **Production** with the value `https://qa-studio-fawn.vercel.app`. Deploy the code and settings together.
 
-Each newly saved round gets one delivery attempt after submission. The post includes the project, round number, comment count, and a dashboard link that requires sign-in. If you sign in from the link, reopen it in Slack to go straight to the round. The round stays saved if Slack cannot be reached. Delivery is disabled when `QA_SLACK_WEBHOOK_URL` is empty.
+The submission post includes the reviewer, project, round number, comment count, any linked ticket or PR, and excerpts from up to five comments, highest priority first. Slack also posts when a reviewer confirms handoff and when the round has both a confirmed handoff and an agent check-off for every comment. Each post links to the round in the dashboard. If you sign in from the link, reopen it in Slack to go straight to the round. Each event gets one delivery attempt. The round stays saved if Slack cannot be reached. Delivery is disabled when `QA_SLACK_WEBHOOK_URL` is empty.
 
 ## Agent check-offs
 

@@ -21,8 +21,8 @@ const projects: Record<string, ProjectEntry> = {
     previewHost: /^mt-mira-astro-git-(?!(?:main|master)-mangomint\.)[a-z0-9-]+-mangomint\.vercel\.app$/,
   },
   "mangomint/mt-app": {
-    // Beta deployments and Mangomint-in-a-Box app environments.
-    previewHost: /^(?:beta[2-6]?-app\.mangomint\.com|app\.(?:pr-[a-z]+-[a-z]+-[a-z]+|[a-f0-9]{6}-[a-z0-9-]+)\.mangomint\.dev)$/,
+    // Beta deployments, pooled PR boxes, and current and legacy standalone boxes.
+    previewHost: /^(?:beta[2-6]?-app\.mangomint\.com|app\.(?:pr-[a-z]+-[a-z]+-[a-z]+|[a-f0-9]{3}-(?!(?:master|main)\.)[a-z0-9-]+|[a-f0-9]{6}-[a-z0-9-]+)\.mangomint\.dev)$/,
   },
 };
 

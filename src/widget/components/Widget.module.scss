@@ -219,6 +219,22 @@
     background: color-mix(in oklab, var(--qa-danger) var(--qa-tint), var(--qa-surface));
     color: var(--qa-danger);
   }
+  .previewNotice {
+    background: var(--qa-surface);
+    color: var(--qa-ink);
+    pointer-events: auto;
+
+    p {
+      margin: 0;
+    }
+    a,
+    button {
+      margin-top: var(--qa-space-sm);
+    }
+    a {
+      color: inherit;
+    }
+  }
   @media (max-width: 480px) {
     button {
       min-height: var(--qa-control-lg);

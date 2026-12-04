@@ -14,7 +14,9 @@ type ReviewPanelProps = {
   pageDraftIds: ReadonlySet<string>;
   viewedJson: string | null;
   onBackToDrafts: () => void;
+  canCopy: boolean;
   canSend: boolean;
+  previewNotice: ReactNode;
   onCopy: () => void;
   onSubmit?: () => void;
   submitting: boolean;
@@ -39,7 +41,9 @@ export const ReviewPanel = ({
   pageDraftIds,
   viewedJson,
   onBackToDrafts,
+  canCopy,
   canSend,
+  previewNotice,
   onCopy,
   onSubmit,
   submitting,
@@ -136,7 +140,7 @@ export const ReviewPanel = ({
           <button
             type="button"
             className={sharedStyles.iconButton}
-            disabled={!canSend}
+            disabled={!canCopy}
             aria-label="Copy JSON"
             title="Copy JSON"
             onClick={onCopy}
@@ -237,6 +241,7 @@ export const ReviewPanel = ({
           </button>
         </footer>
       )}
+      {previewNotice}
       {panelNotice && (!dockedList || trayOpen) && (
         <footer
           className={error ? `${sharedStyles.panelStatus} ${sharedStyles.hasError}` : sharedStyles.panelStatus}

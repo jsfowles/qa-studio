@@ -19,6 +19,7 @@ import { captureLabel } from "@/widget/capture";
 import { priorityNames, targetLabel } from "@/widget/model";
 import {
   branchPullsUrl,
+  commentAnchor,
   day,
   overview,
   plural,
@@ -163,7 +164,7 @@ const CommentRow = ({ item, n, round, total }: { item: Comment; n: number; round
     </div>
   );
   return item.done ? (
-    <details className={s.verified} data-priority={item.priority}>
+    <details id={commentAnchor(item.id)} className={s.verified} data-priority={item.priority}>
       <summary>{number}<span className={s.verifiedTitle}>{title}</span>{priority}<ChevronRight className={s.chevron} aria-hidden="true" /></summary>
       <div className={s.verifiedContent}>
         {content}
@@ -172,7 +173,7 @@ const CommentRow = ({ item, n, round, total }: { item: Comment; n: number; round
       </div>
     </details>
   ) : (
-    <article className={s.comment} data-priority={item.priority}>
+    <article id={commentAnchor(item.id)} className={s.comment} data-priority={item.priority}>
       {number}<h3>{title}</h3>{priority}<div className={s.commentPrompt}>{prompt}</div>{content}
     </article>
   );
@@ -299,12 +300,13 @@ const Dashboard = async ({ params, searchParams }: Props) => {
                   {prs.map((r) => (
                     <a
                       key={r.ref}
-                      className={s.tag}
+                      className={`${s.tag} ${s.prTag}`}
                       href={`https://github.com/${r.project}/pull/${r.ref}`}
                     >
                       <GitPullRequest aria-hidden="true" />
                       <strong>#{r.ref}</strong>
                       {r.merged ? ` Merged ${day(r.merged)}` : r.pr_title ? " Open" : ""}
+                      {r.pr_author && <span>Opened by @{r.pr_author}</span>}
                     </a>
                   ))}
                   {!prs.length && branch && isRepository(active.project) && (

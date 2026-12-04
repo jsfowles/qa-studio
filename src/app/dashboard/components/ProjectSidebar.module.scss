@@ -203,6 +203,14 @@
   margin-block: -12px;
   color: inherit;
   text-decoration: none;
+  .pane &:hover { color: inherit; }
+  @media (hover: hover) {
+    &:hover .details strong {
+      color: var(--qa-select);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+  }
 }
 .details {
   display: flex;

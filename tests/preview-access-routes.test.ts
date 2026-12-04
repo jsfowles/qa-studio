@@ -73,6 +73,21 @@ it("answers only a project's previews", async () => {
   expect(access.OPTIONS(new Request(accessUrl, { method: "OPTIONS", headers: { Origin: preview } })).status).toBe(204);
 });
 
+it("offers only an allowed branch origin for the requested project", async () => {
+  const headers = { Origin: "https://6b08ee1f4b5ae7454f730a58--mangomint-www.netlify.app" };
+  const ask = (branchUrl: string) => access.GET(new Request(`${accessUrl}&${new URLSearchParams({ branchUrl })}`, { headers }));
+  const supported = await ask(preview);
+  expect(supported.status).toBe(403);
+  expect(supported.headers.get("Access-Control-Allow-Origin")).toBe("*");
+  expect(supported.headers.get("Cache-Control")).toBe("no-store");
+  expect(await supported.json()).toEqual({ branchUrl: preview });
+  for (const target of [preview + "/pricing", preview + ":8443", "http://evil.example", "https://mt-grove.vercel.app"]) {
+    const response = await ask(target);
+    expect(response.status).toBe(403);
+    expect(await response.text()).toBe("");
+  }
+});
+
 it("rejects a missing or wrong grant", async () => {
   expect((await access.GET(new Request(accessUrl, { headers: { Origin: preview } }))).status).toBe(401);
   const badExchange = await access.POST(

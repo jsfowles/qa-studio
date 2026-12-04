@@ -1,7 +1,6 @@
-import { after } from "next/server";
 import { previewRequest, verifyGrant } from "@/server/preview-access";
 import { receiveRound } from "@/server/round-intake";
-import { notifyRoundSubmitted } from "@/server/round-notifications";
+import { scheduleRoundNotification } from "@/server/round-notifications";
 import { roundRequestLimit } from "@/widget/model";
 
 const refused = () => Response.json({ error: "This preview isn’t connected to that project." }, { status: 403 });
@@ -35,11 +34,7 @@ export const POST = async (request: Request) => {
   }
   if (!receipt) return from.reply(400, { error: "The feedback doesn’t match this preview." });
   if (receipt.status === "created") {
-    try {
-      after(() => notifyRoundSubmitted(receipt));
-    } catch {
-      console.warn("QA Studio could not schedule Slack delivery", { round: receipt.id });
-    }
+    scheduleRoundNotification({ ...receipt, event: "submitted" });
   }
   const { id, comments, rounds } = receipt;
   return from.reply(receipt.status === "created" ? 201 : 200,

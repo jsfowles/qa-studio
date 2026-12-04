@@ -4,8 +4,13 @@ import type { Annotation } from "./model";
 type Grant = { token: string; expires: number };
 type Pending = { verifier: string; url: string; scroll: number };
 
+export type PreviewAccess =
+  | { status: "connected" | "unreachable" }
+  | { status: "unsupported"; branchUrl?: string };
+
 export type ProjectConnection = {
   project: { id: string; pr?: string; branch?: string; deploy?: string; commit?: string };
+  checkPreview(): Promise<PreviewAccess>;
   /**
    * Sends a round to the project, signing the reviewer in first when needed.
    * "left" means the page is on its way to sign-in and will come back.
@@ -29,13 +34,18 @@ export const previewChallenge = async () => {
 };
 
 /** The link between a preview page and its project in QA Studio. */
-export const connectProject = (studio: string, project: ProjectConnection["project"]): ProjectConnection => {
+export const connectProject = (
+  studio: string,
+  { branchUrl, ...project }: ProjectConnection["project"] & { branchUrl?: string },
+): ProjectConnection => {
   const endpoint = (path: string) => {
     const url = new URL(path, studio);
     url.searchParams.set("project", project.id);
     return url;
   };
   const access = endpoint("/api/qa-submissions/access");
+  const previewCheck = new URL(access);
+  if (branchUrl) previewCheck.searchParams.set("branchUrl", branchUrl);
   const key = `qa-studio:access:${studio}:${project.id}`;
   const pendingKey = key + ":return";
   const imageKey = key + ":unconfirmed";
@@ -134,6 +144,24 @@ export const connectProject = (studio: string, project: ProjectConnection["proje
 
   return {
     project,
+    checkPreview: async () => {
+      const response = await fetch(previewCheck, {
+        credentials: "omit", cache: "no-store", signal: AbortSignal.timeout(5000),
+      }).catch(() => null);
+      if (response?.status === 401 || response?.status === 200) return { status: "connected" };
+      if (response?.status !== 403) return { status: "unreachable" };
+      const body = await response.json().catch(() => null);
+      if (branchUrl && body?.branchUrl === branchUrl) {
+        try {
+          const branch = new URL(branchUrl);
+          if (branch.protocol === "https:" && branch.origin === branchUrl) {
+            branch.pathname = location.pathname;
+            return { status: "unsupported", branchUrl: branch.href };
+          }
+        } catch { /* Skip a malformed branch URL. */ }
+      }
+      return { status: "unsupported" };
+    },
     returnedFromSignIn: async () => {
       await restored;
       const result = signInResult;

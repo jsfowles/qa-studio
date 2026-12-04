@@ -82,11 +82,11 @@ it("groups rounds by Linear ticket, then pull request, then branch", () => {
 it("looks up the project repository and tolerates unavailable PR metadata", async () => {
   vi.stubEnv("QA_GITHUB_TOKEN", "test");
   const lookup = vi.fn()
-    .mockResolvedValueOnce(Response.json({ title: "Update layout", merged_at: null }))
+    .mockResolvedValueOnce(Response.json({ title: "Update layout", merged_at: null, user: { login: " sam-dev " } }))
     .mockResolvedValueOnce(new Response(null, { status: 404 }));
   vi.stubGlobal("fetch", lookup);
   try {
-    expect(await githubDetails("other-org/web.app", "42")).toEqual({ title: "Update layout", merged: null });
+    expect(await githubDetails("other-org/web.app", "42")).toEqual({ title: "Update layout", merged: null, author: "sam-dev" });
     expect(lookup.mock.calls[0][0]).toBe("https://api.github.com/repos/other-org/web.app/pulls/42");
     expect(await githubDetails("other-org/web.app", "43")).toBeNull();
     expect(await githubDetails("other-org/..", "42")).toBeNull();
@@ -105,7 +105,7 @@ it("finds the pull request a branch opened", async () => {
   vi.stubGlobal("fetch", lookup);
   try {
     expect(await pullForBranch("mangomint/mt-www", "jakef/cms-grow-130")).toMatchObject({
-      ref: "1580", title: "New identity page template sections", merged: null,
+      ref: "1580", title: "New identity page template sections", merged: null, author: null,
     });
     expect(lookup.mock.calls[0][0]).toBe(
       "https://api.github.com/repos/mangomint/mt-www/pulls?state=all&per_page=1&head=mangomint%3Ajakef%2Fcms-grow-130"

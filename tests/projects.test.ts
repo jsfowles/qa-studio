@@ -62,6 +62,7 @@ it.each([
   ["mt-app", "beta6-app.mangomint.com"],
   ["mt-app", "app.pr-emerald-fan-iguana.mangomint.dev"],
   ["mt-app", "app.123abc-feature-test.mangomint.dev"],
+  ["mt-app", "app.1a3-feature-test.mangomint.dev"],
 ])("accepts %s preview host %s", (repo, host) => {
   expect(isProjectPreview("mangomint/" + repo, "https://" + host)).toBe(true);
 });
@@ -77,6 +78,9 @@ it.each([
   ["mt-mira-astro", "mt-mira-astro-git-main-mangomint.vercel.app"],
   ["mt-mira-astro", "mt-grove-git-jakef-qa-studio-mangomint.vercel.app"],
   ["mt-app", "app.mangomint.com"],
+  ["mt-app", "app.1a3-main.mangomint.dev"],
+  ["mt-app", "app.1a3-master.mangomint.dev"],
+  ["mt-app", "app.xyz-feature-test.mangomint.dev"],
   ["mt-app", "booking.pr-emerald-fan-iguana.mangomint.dev"],
 ])("refuses %s host %s", (repo, host) => {
   expect(isProjectPreview("mangomint/" + repo, "https://" + host)).toBe(false);

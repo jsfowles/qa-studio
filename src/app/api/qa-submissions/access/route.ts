@@ -1,15 +1,21 @@
 import { exchangeCode, isCode, previewRequest, verifyGrant } from "@/server/preview-access";
+import { isProjectPreview } from "@/server/projects";
 
 const refused = () => new Response(null, { status: 403 });
 
 export const OPTIONS = (request: Request) => previewRequest(request)?.reply(204) ?? refused();
 
-/** Is this preview's grant still good? */
+/** Can this preview send rounds, and does it already have a valid reviewer grant? */
 export const GET = async (request: Request) => {
   const from = previewRequest(request);
   if (!from) {
     // Readable from any page, so the widget can tell a reviewer the preview is not connected.
-    return new Response(null, { status: 403, headers: { "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" } });
+    const params = new URL(request.url).searchParams;
+    const branchUrl = params.get("branchUrl") || "";
+    const headers = { "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" };
+    return isProjectPreview(params.get("project") || "", branchUrl)
+      ? Response.json({ branchUrl }, { status: 403, headers })
+      : new Response(null, { status: 403, headers });
   }
   const reviewer = await verifyGrant(request, from.project, from.origin);
   return reviewer ? from.reply(200, { expires: reviewer.expires }) : from.reply(401);

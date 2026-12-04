@@ -248,6 +248,10 @@
     height: 14px;
   }
 }
+.prTag span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .sessionColumns {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 300px;
@@ -493,6 +497,7 @@
 .comment,
 .verified {
   @include tokens.priority;
+  scroll-margin-block-start: 80px;
   border-top: 1px solid var(--qa-divider);
 }
 .comment {
@@ -706,19 +711,19 @@
   }
 }
 @media (width > 900px) {
-  .sessionColumns {
+  .sessionColumns:has(.roundTabs) {
     row-gap: 16px;
 
     > aside {
       grid-column: 2;
       grid-row: 2;
     }
-  }
-  .roundColumn {
-    grid-row: 1 / span 2;
-    grid-template-rows: subgrid;
-    align-self: stretch;
-    align-items: start;
+    .roundColumn {
+      grid-row: 1 / span 2;
+      grid-template-rows: subgrid;
+      align-self: stretch;
+      align-items: start;
+    }
   }
 }
 @media (width < 600px) {

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { feedbackSchema } from "@/widget/model.ts";
+import { feedbackSchema, type Annotation } from "@/widget/model.ts";
 import { database } from "./database";
 import { githubDetails, pullForBranch, pullForCommit } from "./github";
 import type { Reviewer } from "./preview-access";
@@ -19,8 +19,16 @@ export const sessionKey = (branch?: string, pr?: string, prTitle?: string | null
 type PullRequests = { forBranch: typeof pullForBranch; forCommit: typeof pullForCommit; details: typeof githubDetails };
 const github: PullRequests = { forBranch: pullForBranch, forCommit: pullForCommit, details: githubDetails };
 
-type Receipt = { id: string; comments: number; rounds?: Record<string, string> } & (
-  | { status: "created"; project: string; session: string; number: number }
+export type RoundReceipt = { id: string; comments: number; rounds?: Record<string, string> } & (
+  | {
+      status: "created";
+      project: string;
+      session: string;
+      number: number;
+      ref: string;
+      reviewer: Reviewer;
+      annotations: Pick<Annotation, "comment" | "priority">[];
+    }
   | { status: "duplicate" }
 );
 
@@ -33,7 +41,7 @@ export const receiveRound = async (
   from: { project: string; origin: string; byComment?: boolean },
   reviewer: Reviewer,
   pulls: PullRequests = github,
-): Promise<Receipt | null> => {
+): Promise<RoundReceipt | null> => {
   // The widget also sends a prompt. The schema drops it, and the dashboard writes its own.
   const parsed = feedbackSchema.safeParse(payload);
   if (!parsed.success) return null;
@@ -63,7 +71,7 @@ export const receiveRound = async (
   const ref = feedback.project.pr ?? found?.ref ?? "none";
   const pr = found ?? (await pulls.details(project, ref));
 
-  return database().begin(async (tx): Promise<Receipt> => {
+  return database().begin(async (tx): Promise<RoundReceipt> => {
     await tx`INSERT INTO qa_projects VALUES (${project}) ON CONFLICT DO NOTHING`;
     // One round at a time per project, so round numbers within a session can't collide.
     await tx`SELECT id FROM qa_projects WHERE id=${project} FOR UPDATE`;
@@ -99,8 +107,9 @@ export const receiveRound = async (
     const receipt = { id, comments: added.length, ...(split ? { rounds } : {}) };
 
     const [review] = await tx<{ title: string | null }[]>`
-      INSERT INTO qa_reviews(project,ref,title,merged_at) VALUES (${project},${ref},${pr?.title ?? null},${pr?.merged ?? null})
-      ON CONFLICT(project,ref) DO UPDATE SET title=coalesce(excluded.title,qa_reviews.title),merged_at=coalesce(excluded.merged_at,qa_reviews.merged_at)
+      INSERT INTO qa_reviews(project,ref,title,merged_at,author) VALUES (${project},${ref},${pr?.title ?? null},${pr?.merged ?? null},${pr?.author ?? null})
+      ON CONFLICT(project,ref) DO UPDATE SET title=coalesce(excluded.title,qa_reviews.title),merged_at=coalesce(excluded.merged_at,qa_reviews.merged_at),
+        author=coalesce(excluded.author,qa_reviews.author)
       RETURNING title`;
     let session = branchTicket(branch);
     if (!session) {
@@ -132,7 +141,8 @@ export const receiveRound = async (
       return [{ round_id: id, comment_id: comment, content_type: header.slice(5, -7), image: Buffer.from(bytes, "base64") }];
     });
     if (images.length) await tx`INSERT INTO qa_screenshots ${tx(images)}`;
-    return { ...receipt, status: "created", project, ...round };
+    return { ...receipt, status: "created", project, ...round, ref, reviewer,
+      annotations: added.map(({ comment, priority }) => ({ comment, priority })) };
   });
 };
 

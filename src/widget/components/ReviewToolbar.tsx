@@ -85,6 +85,7 @@ type ReviewToolbarProps = {
   activeId: string;
   onFocus: (id: string) => void;
   canComment: boolean;
+  canViewJson: boolean;
   draftCount: number;
   trayOpen: boolean;
   busy: boolean;
@@ -101,7 +102,7 @@ type ReviewToolbarProps = {
 };
 
 export const ReviewToolbar = ({
-  name, dashboardUrl, activeId, onFocus, canComment, draftCount, trayOpen, busy, pins, interacting, editing,
+  name, dashboardUrl, activeId, onFocus, canComment, canViewJson, draftCount, trayOpen, busy, pins, interacting, editing,
   onCancel, onComment, onDrafts, onTogglePins, onViewJson, onHide,
 }: ReviewToolbarProps) => {
   const [moreOpen, setMoreOpen] = useState(false);
@@ -219,7 +220,7 @@ export const ReviewToolbar = ({
           {pins ? "Hide pins" : "Show pins"}
         </button>
         {hasDrafts && (
-          <button type="button" tabIndex={-1} disabled={!canComment} onClick={() => {
+          <button type="button" tabIndex={-1} disabled={!canViewJson} onClick={() => {
             if (menu.current) closeMore(menu.current, false);
             onViewJson();
           }}>
