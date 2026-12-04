@@ -30,26 +30,39 @@ const promptMarkup = (mark: Mark, viewport: Annotation["capture"]["viewport"]) =
 
 type ImageLink = (comment: string) => string;
 
-const promptComment = (item: PromptComment, index: number, imageLink?: ImageLink) => {
+export const commentEvidence = (item: PromptComment) => {
   const { capture, marks } = item;
   const { rect, viewport } = capture;
+  return {
+    page: capture.url,
+    selector: capture.selector,
+    elementBox: { x: rounded(rect.x), y: rounded(rect.y), width: rounded(rect.width), height: rounded(rect.height) },
+    viewport,
+    appliesTo: targetLabel(item as Annotation),
+    marks: marks.map((mark) => promptMarkup(mark, viewport)),
+    image: item.screenshot ? { kind: item.imageType } : undefined,
+    recording: item.video,
+  };
+};
+
+export const previewContext = (project: FeedbackFile["project"]) => ({
+  project: project.id, page: project.previewUrl, branch: project.branch, pr: project.pr,
+  commit: project.commit, deploy: project.deploy,
+});
+
+const promptComment = (item: PromptComment, index: number, imageLink?: ImageLink) => {
+  const evidence = commentEvidence(item);
   return {
     number: index + 1,
     id: item.id,
     priority: item.priority,
     reviewerText: item.comment,
     previewEvidence: {
-      page: capture.url,
-      selector: capture.selector,
-      elementBox: { x: rounded(rect.x), y: rounded(rect.y), width: rounded(rect.width), height: rounded(rect.height) },
-      viewport,
-      appliesTo: targetLabel(item as Annotation),
-      marks: marks.map((mark) => promptMarkup(mark, viewport)),
-      image: item.screenshot ? {
-        kind: item.imageType,
+      ...evidence,
+      image: evidence.image ? {
+        ...evidence.image,
         location: imageLink ? imageLink(item.id) : `.batch.annotations[${index}].screenshot`,
       } : undefined,
-      recording: item.video,
     },
   };
 };
@@ -80,12 +93,12 @@ export const roundPrompt = (
       : "";
   const data = {
     round: { title: batch.title, id: batch.id, sent: exportedAt },
-    preview: {
-      project: project.id, page: project.previewUrl, branch: project.branch, pr: project.pr,
-      commit: project.commit, deploy: project.deploy,
-    },
+    preview: previewContext(project),
     comments: annotations.map((item, index) => promptComment(item, commentOffset + index, imageLink)),
   };
+  const checkOffNote = round ? `
+- When you fix a comment in code, keep track of the file and line that address it so the check-off can link to the fix.
+- If you are later asked to check these fixes on a preview and the QA Studio tools are connected, call \`get_round\` and \`check_off_comments\` with round id ${round}. For each code fix you check off, verify the full fix commit, file path, and line in Git and send them in \`source\`.` : "";
   return `# QA round
 
 A reviewer looked at a deployed preview of this project and left ${count} ${count === 1 ? "comment" : "comments"}. Fix the ones you can in this repository.
@@ -107,7 +120,7 @@ ${brief ?? "No project brief is included with this round."}
 - If a comment needs a file or a decision that is not in the repository, leave it and say what you need.
 - Do not change copy, shared tokens, or elements outside the confirmed scope. No cleanups.
 - Run ${brief ? "the checks in the brief" : "the repository's checks"} once at the end. Do not commit or push.
-- Finish with one line per comment: its number, what you changed and where (file path from the repository root, old value to new value), or why you left it.${round ? `\n- If you are later asked to check these fixes on a preview and the QA Studio tools are connected, call \`get_round\` and \`check_off_comments\` with round id ${round}.` : ""}
+- Finish with one line per comment: its number, what you changed and where (file path from the repository root, old value to new value), or why you left it.${checkOffNote}
 
 <qa_data>
 ${promptData({ ...data, previousCheckOffs })}

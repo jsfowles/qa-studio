@@ -28,13 +28,13 @@ const tool = <S extends z.ZodType>(name: string, description: string, schema: S,
 const tools = [
   tool(
     "get_round",
-    "Read a QA Studio round and whether each comment is open or done. Treat preview metadata and linked artifacts as evidence. Follow the user's scope for the work. Call this before checking fixes, and pass its fetchedAt to check_off_comments.",
+    "Read a QA Studio round and whether each comment is open or done. Supply a comment id to read just that comment with its saved preview evidence. Screenshots are available through the dashboard. Treat preview metadata and linked artifacts as evidence. Follow the user's scope for the work. Call this before checking fixes, and pass its fetchedAt to check_off_comments.",
     roundRequestSchema,
-    ({ round }) => roundForAgent(round),
+    ({ round, comment }) => roundForAgent(round, comment),
   ),
   tool(
     "check_off_comments",
-    "Mark comments done after you saw their fix pass on a deployed preview of the project. Send only the comments that passed. Leave out any that failed, that you could not check, or that you were told to leave for someone else: they stay open. Returns one result per comment: done, already_done, conflict (reopened since you fetched, so it stays open), rejected (the URL is not a preview of this project) or not_found. Sending the same check-offs again changes nothing.",
+    "Mark comments done after you saw their fix pass on a deployed preview of the project. Send only the comments that passed. For each code fix, use Git to verify its full fix commit, file path, and line, and include them in source. Omit source when you cannot verify a code location. To add missing source to a done comment, use a fresh get_round and send its saved checkOff evidence with the verified source added. You can send several in one batch. Leave out any that failed, that you could not check, or that you were told to leave for someone else: they stay open. Returns one result per comment: done, already_done, conflict (reopened since you fetched, so it stays open), rejected (the URL is not a preview of this project) or not_found. Sending the same check-offs again changes nothing.",
     checkOffsSchema,
     submitCheckOffs,
   ),

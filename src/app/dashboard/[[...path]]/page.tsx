@@ -279,7 +279,7 @@ const Dashboard = async ({ params, searchParams }: Props) => {
                           </a>
                         )}
                         {item.done && item.checkOff && (
-                          <CheckOff round={active.id} comment={item.id} at={item.done} evidence={item.checkOff} />
+                          <CheckOff project={active.project} round={active.id} comment={item.id} at={item.done} evidence={item.checkOff} />
                         )}
                       </div>
                       <HandoffPreview
