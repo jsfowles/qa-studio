@@ -58,34 +58,7 @@ try {
       studio.rounds.length = 0;
       await preview.close();
       expect(errors).toEqual([]);
-      results.push({
-        engine,
-        pass: true,
-        anchoredArrow: true,
-        lineAndRectangle: true,
-        scopesAndRange: true,
-        captureAndUpload: true,
-        recordingLinkAndOldDraft: true,
-        removeUndo: true,
-        gapToolRemoved: true,
-        retiredMarkupDiscarded: true,
-        exactInlineSelection: true,
-        pinsToggle: true,
-        importRemoved: true,
-        plainTagCopiesOnly: true,
-        signInAtSubmit: true,
-        savedRoundViewer: true,
-        failedDeletePreservesComment: true,
-        copyKeepsDrafts: true,
-        clipboardFailure: true,
-        crossPageExport: true,
-        noNetworkOnCopy: true,
-        competingEditRejected: true,
-        compactMobile: true,
-        layoutMotion: true,
-        deleteFromList: true,
-        errors,
-      });
+      results.push({ engine, pass: failures.length === 0 });
     } finally {
       await browser.close();
     }

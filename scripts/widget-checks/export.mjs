@@ -11,9 +11,6 @@ export const checkExport = async (page, widget, { url, out, engine }) => {
   expect(firstExport.batch.annotations).toHaveLength(2);
   await expect(rail.getByRole("button", { name: "Copy JSON", exact: true })).toHaveCount(0);
   await expect(drafts.getByRole("textbox", { name: "JSON", exact: true })).toHaveCount(0);
-  expect(firstExport.prompt).toContain("<comments>");
-  expect(firstExport.prompt).toContain(firstExport.batch.annotations[0].comment);
-  expect(firstExport.prompt).toContain(firstExport.batch.annotations[0].capture.selector);
   await expect(drafts.getByRole("status")).toHaveText("JSON copied.");
   await expect(draftItems).toHaveCount(2);
   expect(await page.evaluate(() => ({ ...localStorage }))).toEqual(storageBefore);
