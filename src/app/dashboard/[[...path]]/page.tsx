@@ -2,7 +2,7 @@ import { after } from "next/server";
 import Link from "next/link";
 import type { Viewport } from "next";
 import { notFound, redirect } from "next/navigation";
-import { ArrowUpRight, LogOut } from "lucide-react";
+import { ArrowUpRight, Check, ChevronDown, ChevronRight, GitBranch, GitCommitHorizontal, GitPullRequest, Hash, Image as ImageIcon, LogOut, MapPin, PencilLine, Play } from "lucide-react";
 import { endSession, sessionUser } from "@/server/auth";
 import {
   listProjects,
@@ -26,6 +26,7 @@ import {
   resolveDashboardPath,
   roundPath,
   sessionKind,
+  shortName,
   sessionLabel,
   sessionTitle,
   splitComment,
@@ -52,6 +53,130 @@ const Byline = ({ round }: { round: Round }) => (
     <SentTime at={new Date(round.created).toISOString()} />
   </>
 );
+
+const RoundTabs = ({ group, active, open }: { group: Round[]; active: Round; open: number }) => {
+  if (group.length < 2) return null;
+  const latest = group[0];
+  const earlierId = "earlier-rounds";
+  const wide = group.filter((round, i) => i < 3 || round.id === active.id);
+  const small = (round: Round) => round.id === latest.id || round.id === active.id;
+  const earlier = group.filter((round) => !small(round));
+  const wideEarlier = group.length - wide.length;
+  return (
+    <nav className={s.roundTabs} aria-label="Rounds">
+      {wide.map((round) => {
+        const current = round.id === active.id;
+        return (
+          <Link key={round.id} className={s.tab} href={roundPath(round, latest)}
+            aria-current={current ? "page" : undefined} data-wide-only={!small(round) || undefined}>
+            <span className={s.statusDot} data-done={round.handed} aria-hidden="true" />
+            <span className={s.srOnly}>{round.handed ? "Done: " : "To review: "}</span>
+            Round {round.number}
+            <small>{round.count}<span className={s.srOnly}> {round.count === 1 ? "comment" : "comments"}</span>
+              {current && round.handed && open > 0 && <> · <span>{open} open</span></>}
+            </small>
+          </Link>
+        );
+      })}
+      {earlier.length > 0 && (
+        <div className={s.earlier} data-phone-only={wideEarlier === 0 || undefined}>
+          <button type="button" className={`${s.tab} ${s.earlierToggle}`} popoverTarget={earlierId}>
+            Earlier <small className={s.wideCount}>{wideEarlier}</small><small className={s.phoneCount}>{earlier.length}</small>
+            <ChevronDown aria-hidden="true" />
+          </button>
+          <div id={earlierId} popover="auto" className={s.earlierList}>
+            {earlier.map((round) => (
+              <a key={round.id} href={roundPath(round, latest)} data-phone-only={wide.includes(round) || undefined}>
+                <span className={s.statusDot} data-done={round.handed} aria-hidden="true" />
+                <span className={s.srOnly}>{round.handed ? "Done: " : "To review: "}</span>
+                <span>Round {round.number}</span>
+                <small><SentTime at={new Date(round.created).toISOString()} /></small>
+                <small>{round.count}<span className={s.srOnly}> {round.count === 1 ? "comment" : "comments"}</span></small>
+              </a>
+            ))}
+          </div>
+        </div>
+      )}
+    </nav>
+  );
+};
+
+type Comment = Awaited<ReturnType<typeof roundComments>>[number];
+
+const CommentFacts = ({ item }: { item: Comment }) => {
+  const { breakpoint, path, selector, url, viewport } = item.capture;
+  const element = captureLabel(item);
+  const page = path === "/" ? "Home" : path;
+  const size = `${viewport.width} × ${viewport.height}`;
+  const applies = targetLabel(item);
+  const facts = (
+    <dl className={s.facts}>
+      <div><dt>Element</dt><dd>{element}{selector && <code title={selector}>{selector}</code>}</dd></div>
+      <div><dt>Page</dt><dd><a href={url}>{page}</a>{path === "/" && <code>{path}</code>}</dd></div>
+      <div><dt>Seen at</dt><dd>{size}{breakpoint.label && <span>{breakpoint.label}</span>}</dd></div>
+      <div><dt>Applies to</dt><dd>{applies}</dd></div>
+    </dl>
+  );
+  return (
+    <>
+      <div className={s.desktopFacts}>{facts}</div>
+      <details className={s.phoneFacts}>
+        <summary>
+          <span>{element} · {page} · Seen {breakpoint.label ? `on ${breakpoint.label}` : `at ${size}`} · {applies}</span>
+          <ChevronRight aria-hidden="true" />
+        </summary>
+        {facts}
+      </details>
+    </>
+  );
+};
+
+const CommentRow = ({ item, n, round, total }: { item: Comment; n: number; round: Round; total: number }) => {
+  const { title, body } = splitComment(item.comment);
+  const image = `/dashboard/image/${round.id}/${item.id}`;
+  const marks = item.marks?.length ?? 0;
+  const priority = <span className={s.priority}><i aria-hidden="true" />{priorityNames[item.priority]}</span>;
+  const number = <span className={s.number}>{n}<span className={s.srOnly}>{item.done ? ", verified" : ", open"}</span></span>;
+  const prompt = (
+    <HandoffPreview id={round.id} number={round.number} comment={{ id: item.id, n }}
+      meta={[round.project.split("/").at(-1), sessionKind(round.session) !== "branch" && sessionLabel(round), `${n} of ${plural(total, "comment")}`]
+        .filter(Boolean).join(" · ")} />
+  );
+  const content = (
+    <div className={s.commentContent}>
+      <div className={s.copy}>
+        {body && <p>{body}</p>}
+        <CommentFacts item={item} />
+        {(item.image || item.video || marks > 0) && (
+          <div className={s.attachments}>
+            {item.image && <a href={image}><ImageIcon aria-hidden="true" />{item.imageType === "upload" ? "Uploaded image" : "Screenshot"}</a>}
+            {item.video && <a href={item.video}><Play aria-hidden="true" />Recording</a>}
+            {marks > 0 && <span><PencilLine aria-hidden="true" />{plural(marks, "drawn mark")}</span>}
+          </div>
+        )}
+      </div>
+      {item.image && (
+        <a className={s.thumb} href={image} aria-label={`Open the ${item.imageType === "upload" ? "uploaded image" : "screenshot"} for comment ${n}`}>
+          <img src={image} alt="" width={168} height={112} loading="lazy" />
+        </a>
+      )}
+    </div>
+  );
+  return item.done ? (
+    <details className={s.verified} data-priority={item.priority}>
+      <summary>{number}<span className={s.verifiedTitle}>{title}</span>{priority}<ChevronRight className={s.chevron} aria-hidden="true" /></summary>
+      <div className={s.verifiedContent}>
+        {content}
+        <div className={s.commentPrompt}>{prompt}</div>
+        <CheckOff project={round.project} round={round.id} comment={item.id} at={item.done} evidence={item.checkOff} />
+      </div>
+    </details>
+  ) : (
+    <article className={s.comment} data-priority={item.priority}>
+      {number}<h3>{title}</h3>{priority}<div className={s.commentPrompt}>{prompt}</div>{content}
+    </article>
+  );
+};
 
 const Dashboard = async ({ params, searchParams }: Props) => {
   const user = await sessionUser();
@@ -84,8 +209,14 @@ const Dashboard = async ({ params, searchParams }: Props) => {
       ])
     );
   const comments = active && (await roundComments(active.id));
-  const done = comments ? comments.filter((item) => item.done).length : 0;
-  const shortName = (id: string) => id.split("/").at(-1);
+  const numbered = (comments ?? []).map((item, i) => ({ item, n: i + 1 }));
+  const openComments = numbered.filter(({ item }) => !item.done);
+  const verified = numbered.filter(({ item }) => item.done);
+  const openPriorities = openComments.reduce((counts, { item }) => {
+    counts[item.priority]++;
+    return counts;
+  }, { high: 0, medium: 0, low: 0 });
+  const { high } = openPriorities;
   const initials = (user.name || user.email?.split("@")[0] || "QA")
     .split(/[.\s_-]+/)
     .map((n) => n[0])
@@ -118,38 +249,51 @@ const Dashboard = async ({ params, searchParams }: Props) => {
               redirect("/sign-in");
             }}
           >
-            <button className={s.avatar} title={user.name || user.email || undefined} aria-label="Sign out">
-              {initials}
-              <span className={s.signOut}>
-                <LogOut aria-hidden="true" />
-                Sign out
-              </span>
-            </button>
+            {active ? (
+              <button className={s.avatar} title={user.name || user.email || undefined} aria-label="Sign out">
+                {initials}
+                <span className={s.signOut}>
+                  <LogOut aria-hidden="true" />
+                  Sign out
+                </span>
+              </button>
+            ) : (
+              <>
+                <button type="button" className={s.avatar} aria-label="Account menu" popoverTarget="account-actions">
+                  {initials}
+                </button>
+                <div id="account-actions" popover="auto" className={s.accountMenu}>
+                  <button type="submit" autoFocus><LogOut aria-hidden="true" /> Sign out</button>
+                </div>
+              </>
+            )}
           </form>
         </header>
       </div>
-      <main>
+      <main className={active ? s.session : s.home}>
         {active && comments ? (
           <>
             <div className={s.intro}>
-              <h1 className={s.reviewTitle}>{sessionTitle(group)}</h1>
+              <h1>{sessionKind(active.session) === "pr" ? sessionTitle(group) : sessionLabel(active)}</h1>
               <RemoveItem
                 target={{ kind: "session", project: active.project, session: active.session }}
                 label={`the ${sessionLabel(active)} session`}
                 destination="/dashboard"
+                actionsLabel="Session actions"
               />
-              {(preview || ticket || prs.length > 0 || (branch && isRepository(active.project))) && (
+              {(preview || ticket || prs.length > 0 || (branch && isRepository(active.project)) || active.commit || active.deploy) && (
                 <div className={s.tags}>
                   {preview && (
                     <a className={s.tag} href={preview} title={preview}>
+                      <ArrowUpRight aria-hidden="true" />
                       <strong>Preview</strong>
-                      <ArrowUpRight />
+                      <span>{URL.parse(preview)?.host}</span>
                     </a>
                   )}
                   {ticket && (
                     <a className={s.tag} href={ticket}>
+                      <Hash aria-hidden="true" />
                       <strong>{active.session}</strong> Linear
-                      <ArrowUpRight />
                     </a>
                   )}
                   {prs.map((r) => (
@@ -158,146 +302,88 @@ const Dashboard = async ({ params, searchParams }: Props) => {
                       className={s.tag}
                       href={`https://github.com/${r.project}/pull/${r.ref}`}
                     >
+                      <GitPullRequest aria-hidden="true" />
                       <strong>#{r.ref}</strong>
                       {r.merged ? ` Merged ${day(r.merged)}` : r.pr_title ? " Open" : ""}
-                      <ArrowUpRight />
                     </a>
                   ))}
                   {!prs.length && branch && isRepository(active.project) && (
-                    <a className={s.tag} href={branchPullsUrl(active.project, branch)}>
-                      <strong>{branch}</strong> Find pull request
-                      <ArrowUpRight />
+                    <a className={s.tag} href={branchPullsUrl(active.project, branch)} title={branch}>
+                      <GitBranch aria-hidden="true" />
+                      <strong className={s.tagBranch}>{branch}</strong> Find pull request
                     </a>
+                  )}
+                  {active.commit && (
+                    <span className={s.tag} title={active.commit}>
+                      <GitCommitHorizontal aria-hidden="true" />Commit <code>{active.commit.slice(0, 7)}</code>
+                    </span>
+                  )}
+                  {active.deploy && (
+                    <span className={s.tag} title={active.deploy}>Deploy <code>{active.deploy}</code></span>
                   )}
                 </div>
               )}
             </div>
-            <div className={s.columns}>
-              <div className={s.side}>
-                <nav className={s.roundNav} aria-label="Rounds">
-                  {group.map((r) => (
-                    <Link
-                      key={r.id}
-                      className={s.roundLink}
-                      href={roundPath(r, group[0])}
-                      aria-current={r.id === active.id ? "page" : undefined}
-                    >
-                      <span className={r.handed ? s.hollow : s.dot} />
-                      <span className={s.roundText}>
-                        <strong>Round {r.number}</strong>
-                        <small>
-                          {plural(r.count, "comment")} · <Byline round={r} />
-                        </small>
-                      </span>
-                    </Link>
-                  ))}
-                </nav>
-                <Handoff
-                  key={active.id}
-                  id={active.id}
-                  number={active.number}
-                  handed={active.handed}
-                  count={active.count}
-                  priorities={(Object.keys(priorityNames) as (keyof typeof priorityNames)[]).filter(
-                    (priority) => comments.some((comment) => comment.priority === priority),
-                  )}
-                  meta={
-                    <>
-                      {[
-                        shortName(active.project),
-                        sessionKind(active.session) !== "branch" && sessionLabel(active),
-                        sessionKind(active.session) === "ticket" && active.ref !== "none" && "from #" + active.ref,
-                        plural(active.count, "comment"),
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                      {" · "}
-                      <Byline round={active} />
-                    </>
-                  }
-                />
-              </div>
-              <section className={s.opened}>
-                <div className={s.roundHead}>
-                  <span className={active.handed ? s.hollow : s.dot} />
-                  <strong>Round {active.number}</strong>
-                  <span className={s.muted}>
-                    {[active.title, active.ref !== "none" && "#" + active.ref].filter(Boolean).join(" · ")}
-                  </span>
-                  {roundViewDestination(active.project, active.preview) && (
-                    <form action={`/dashboard/open-with-notes/${active.id}`} method="post" target="_blank" rel="noopener">
-                      <button type="submit" className={s.pageLink}>Open with notes</button>
-                    </form>
-                  )}
-                  {!active.handed && <span className={s.pill}>To review</span>}
-                  {done > 0 && (
-                    <span className={s.muted}>
-                      {done} of {comments.length} done
-                    </span>
-                  )}
-                  <span className={s.byline}>
-                    <Byline round={active} />
-                  </span>
-                  <RemoveItem
-                    target={{ kind: "round", project: active.project, session: active.session, id: active.id }}
-                    label={`Round ${active.number}`}
-                    destination={group.length > 1 ? roundPath(group[0], group[0]) : "/dashboard"}
-                  />
-                </div>
-                {comments.map((item, i) => {
-                  const { title, body } = splitComment(item.comment);
-                  const image = "/dashboard/image/" + active.id + "/" + item.id;
-                  return (
-                    <article key={item.id} className={s.comment} data-priority={item.priority}>
-                      <span className={s.number}>{i + 1}</span>
-                      <div className={s.commentBody}>
-                        <div className={s.copy}>
-                          <h3>{title}</h3>
-                          {body && <p>{body}</p>}
-                          <p className={s.meta}>
-                            <span className={s.priority}>
-                              <i />
-                              {item.priority[0].toUpperCase() + item.priority.slice(1)}
-                            </span>
-                            <span>{captureLabel(item)}</span>
-                            <span>
-                              {targetLabel(item)} {item.capture.viewport.width}
-                            </span>
-                            <a className={s.pageLink} href={item.capture.url}>
-                              {item.capture.path}
-                            </a>
-                            {item.video && (
-                              <a className={s.pageLink} href={item.video}>
-                                Recording
-                              </a>
-                            )}
-                          </p>
-                        </div>
-                        {item.image && (
-                          <a className={s.thumb} href={image}>
-                            <img src={image} alt="Submitted screenshot" />
-                          </a>
-                        )}
-                        {item.done && item.checkOff && (
-                          <CheckOff project={active.project} round={active.id} comment={item.id} at={item.done} evidence={item.checkOff} />
-                        )}
-                      </div>
-                      <HandoffPreview
-                        id={active.id}
-                        number={active.number}
-                        comment={{ id: item.id, n: i + 1 }}
-                        meta={[
-                          shortName(active.project),
-                          sessionKind(active.session) !== "branch" && sessionLabel(active),
-                          `${i + 1} of ${plural(comments.length, "comment")}`,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
+            <div className={s.sessionColumns}>
+              <div className={s.roundColumn}>
+                <RoundTabs group={group} active={active} open={openComments.length} />
+                <section key={active.id} className={s.sessionRound} aria-labelledby="round-title">
+                  <div className={s.roundHead}>
+                    <div className={s.roundTitle}>
+                      <h2 id="round-title">Round {active.number}</h2>
+                      <span className={s.byline}><Byline round={active} /></span>
+                    </div>
+                    <div className={s.counts}>
+                      {verified.length > 0 && <span className={s.verifiedCount}>{verified.length} verified</span>}
+                      <span>{openComments.length} open</span>
+                      {high > 0 && <span className={s.highCount}>{high} high</span>}
+                    </div>
+                    {roundViewDestination(active.project, active.preview) && (
+                      <form className={s.notes} action={`/dashboard/open-with-notes/${active.id}`} method="post" target="_blank" rel="noopener">
+                        <button type="submit"><MapPin aria-hidden="true" />Open with notes</button>
+                      </form>
+                    )}
+                    <div className={s.roundActions}>
+                      <RemoveItem
+                        target={{ kind: "round", project: active.project, session: active.session, id: active.id }}
+                        label={`Round ${active.number}`}
+                        destination={group.length > 1 ? roundPath(group[0], group[0]) : "/dashboard"}
+                        actionsLabel="Round actions"
                       />
-                    </article>
-                  );
-                })}
-              </section>
+                    </div>
+                  </div>
+                  {openComments.map(({ item, n }) => <CommentRow key={item.id} item={item} n={n} round={active} total={comments.length} />)}
+                  {verified.length > 0 && (
+                    <>
+                      <p className={s.verifiedGroup}><Check aria-hidden="true" />{verified.length} verified by an agent</p>
+                      {verified.map(({ item, n }) => <CommentRow key={item.id} item={item} n={n} round={active} total={comments.length} />)}
+                    </>
+                  )}
+                </section>
+              </div>
+              <Handoff
+                key={active.id}
+                id={active.id}
+                number={active.number}
+                handed={active.handed}
+                handedAt={active.handedAt}
+                verified={verified.length}
+                priorities={openPriorities}
+                meta={
+                  <>
+                    {[
+                      shortName(active.project),
+                      sessionKind(active.session) !== "branch" && sessionLabel(active),
+                      sessionKind(active.session) === "ticket" && active.ref !== "none" && "from #" + active.ref,
+                      plural(active.count, "comment"),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    {" · "}
+                    <Byline round={active} />
+                  </>
+                }
+              />
             </div>
           </>
         ) : (

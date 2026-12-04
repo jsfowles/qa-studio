@@ -1,3 +1,4 @@
+import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, it, vi } from "vitest";
 import type { Round } from "@/server/dashboard";
 
@@ -13,6 +14,7 @@ vi.mock("@/server/dashboard", async (original) => ({
 }));
 vi.mock("next/server", () => ({ after: vi.fn() }));
 vi.mock("next/navigation", () => ({
+  useRouter: () => ({}),
   redirect: (to: string) => {
     throw new Error(`redirect:${to}`);
   },
@@ -38,6 +40,9 @@ const round: Round = {
   title: "mt-www feedback",
   count: 1,
   priorities: { high: 1, medium: 0, low: 0 },
+  openCount: 1,
+  openPriorities: { high: 1, medium: 0, low: 0 },
+  firstHigh: "Check the contrast.",
   pr_title: "Add comparison cards",
   merged: null,
 };
@@ -47,22 +52,107 @@ const open = (path: string[], search: Record<string, string> = {}) =>
 beforeEach(() => {
   mocks.roundComments.mockClear();
   mocks.sessionUser.mockResolvedValue({ expires: 0, name: "Sam Reviewer", email: "sam@example.com" });
-  mocks.listProjects.mockResolvedValue([{ id: project }]);
+  mocks.listProjects.mockResolvedValue([{ id: project, hasIcon: false, iconSource: null }]);
   mocks.listRounds.mockResolvedValue([round]);
   mocks.roundComments.mockResolvedValue([]);
 });
 
 // Each screen is one path through the same page; none may fail before it renders.
 it("builds both dashboard screens for a signed-in reviewer", async () => {
-  await expect(open([])).resolves.toBeTruthy();
+  const review = renderToStaticMarkup(await open([]));
+  expect(review).toContain("<h1>1 round to review</h1>");
+  expect(review.match(/aria-hidden="true">W<\/span>/g)).toHaveLength(2);
+  expect(review).toContain("<q>Check the contrast.</q>");
+  expect(review).toContain("Linear ticket · Round 1 · Sam");
+  expect(review).toContain('aria-label="Project actions"');
+  expect(review).toContain('aria-label="Account menu"');
+  expect(review).toContain("Rounds land here once you mark them done.");
   expect(mocks.roundComments).not.toHaveBeenCalled();
   await expect(open([...project.split("/"), "GROW-130"])).resolves.toBeTruthy();
   expect(mocks.listRounds).toHaveBeenLastCalledWith(project, "GROW-130");
 
   mocks.listRounds.mockResolvedValue([{ ...round, handed: true }]);
-  await expect(open([])).resolves.toBeTruthy();
+  const home = renderToStaticMarkup(await open([]));
+  expect(home).toContain(">Done</span>");
+  expect(home).toContain("Done <span>1</span></h3>");
+  expect(home).not.toContain("<q>");
   mocks.listRounds.mockResolvedValue([]);
-  await expect(open([])).resolves.toBeTruthy();
+  expect(renderToStaticMarkup(await open([]))).toContain("No rounds yet");
+});
+
+it("shows a unique icon in both tiles and uses initials for shared or missing icons", async () => {
+  mocks.listProjects.mockResolvedValue([
+    { id: project, hasIcon: true, iconSource: "unique" },
+    { id: "mangomint/mt-app", hasIcon: true, iconSource: "shared" },
+    { id: "mangomint/mt-highlights", hasIcon: true, iconSource: "shared" },
+    { id: "mangomint/salon-jobs", hasIcon: false, iconSource: null },
+  ]);
+  const home = renderToStaticMarkup(await open([]));
+  expect(home.match(/src="\/dashboard\/icon\?project=mangomint%2Fmt-www" alt=""/g)).toHaveLength(2);
+  expect(home.match(/<img[^>]+src="\/dashboard\/icon\?/g)).toHaveLength(2);
+  for (const initial of ["A", "H", "S"]) expect(home).toContain(`aria-hidden="true">${initial}</span>`);
+});
+
+it("uses the dashboard wording for rounds and verified comments", async () => {
+  const path = [...project.split("/"), round.session];
+  const viewport = { width: 1280, height: 900, scrollX: 0, scrollY: 0 };
+  const capture = { url: round.preview, path: "/", element: "Button", viewport, breakpoint: { id: "desktop" } };
+  mocks.roundComments.mockResolvedValue([{
+    id: "comment",
+    comment: "Check focus.",
+    priority: "low",
+    capture,
+    done: round.created,
+    checkOff: { url: round.preview, viewport, result: "Focus is visible.", commit: "a".repeat(40) },
+  }, {
+    id: "open",
+    comment: "Check the contrast.",
+    priority: "high",
+    capture,
+    done: null,
+    checkOff: null,
+  }]);
+
+  const active = renderToStaticMarkup(await open(path));
+  expect(active).toContain("Mark done</button>");
+  expect(active).toContain("Show prompt</button>");
+  expect(active).toContain('aria-label="More hand-off options"');
+  expect(active).toContain('aria-label="1 high"');
+  expect(active).toContain('aria-label="Show the prompt for comment 1"');
+  expect(active).toContain('aria-label="Show the prompt for comment 2"');
+  expect(active).toContain("1 verified</span>");
+  expect(active).toContain("1 open</span>");
+  expect(active).toMatch(/<article[^>]+>[^]*Check the contrast\.[^]*<details[^>]+><summary>[^]*Check focus\./);
+  expect(active).toContain("Verified</span>");
+  expect(active).toContain("Commit aaaaaaa</a>");
+
+  mocks.listRounds.mockResolvedValue([{ ...round, handed: true, handedAt: round.created }]);
+  const done = renderToStaticMarkup(await open(path));
+  expect(done).toContain("Marked done<time");
+  expect(done).toContain(">Nov 30</time>");
+  expect(done).toContain("1 of 2 verified");
+  expect(done).toContain("1 high still open");
+  expect(done).not.toContain("Mark done</button>");
+});
+
+it("keeps the selected older round in the tabs and only loads its comments", async () => {
+  const rounds = [6, 5, 4, 3, 2, 1].map((number) => ({
+    ...round,
+    id: String(number).repeat(64),
+    number,
+    handed: true,
+    commit: number === 1 ? "f".repeat(40) : "a".repeat(40),
+    deploy: number === 1 ? "dpl-older" : "dpl-latest",
+  }));
+  mocks.listRounds.mockResolvedValue(rounds);
+  mocks.roundComments.mockResolvedValue([]);
+  const active = renderToStaticMarkup(await open([...project.split("/"), round.session], { round: "1" }));
+  expect(active).toMatch(/aria-current="page"[^>]*>[^]*?Round 1/);
+  expect(active).toMatch(/id="earlier-rounds"[^>]*>[^]*\?round=3/);
+  expect(active).toContain("<code>fffffff</code>");
+  expect(active).toContain("<code>dpl-older</code>");
+  expect(active).not.toContain("dpl-latest");
+  expect(mocks.roundComments).toHaveBeenCalledExactlyOnceWith(rounds[5].id);
 });
 
 it("sends the old one-project address to that project's card", async () => {

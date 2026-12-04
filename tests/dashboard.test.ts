@@ -147,10 +147,11 @@ it("links a commit to a single open or merged PR", async () => {
   }
 });
 
-it("shapes the projects home from rounds listed newest first", () => {
+it("groups rounds to review and done rounds on the projects home", () => {
   const round = (id: string, project: string, session: string, handed: boolean, count: number) =>
-    ({ id, number: 1, project, session, handed, count, ref: "none" }) as Round;
-  // GROW-1's latest round is handed off, but an older one still waits; GROW-2 holds the newest waiting round.
+    ({ id, number: 1, project, session, handed, count, ref: "none", openCount: count,
+      openPriorities: { high: count > 0 ? 1 : 0, medium: 0, low: 0 } }) as Round;
+  // GROW-1's latest round is done, and its older round still needs review.
   const rounds = [
     round("a", "acme/www", "GROW-1", true, 2),
     round("b", "acme/www", "GROW-2", false, 3),
@@ -158,14 +159,16 @@ it("shapes the projects home from rounds listed newest first", () => {
     round("d", "acme/app", "12", true, 4),
     round("e", "acme/www", "12", true, 0),
   ];
-  const view = overview([{ id: "acme/app" }, { id: "acme/www" }, { id: "acme/empty" }], rounds);
+  const projects = ["acme/app", "acme/www", "acme/empty"].map((id) => ({ id, hasIcon: false, iconSource: null }));
+  const view = overview(projects, rounds);
 
   expect(view.map(({ id }) => id)).toEqual(["acme/www", "acme/app", "acme/empty"]);
   const [www, app, empty] = view;
-  expect(www).toMatchObject({ sessions: 3, comments: 6 });
+  expect(www).toMatchObject({ roundCount: 4, openCount: 4, highCount: 2 });
   expect(www.waiting.map((round) => round.href)).toEqual(["/dashboard/acme/www/GROW-2?round=b", "/dashboard/acme/www/GROW-1?round=c"]);
   expect(www.done.map((round) => round.href)).toEqual(["/dashboard/acme/www/GROW-1?round=a", "/dashboard/acme/www/12?round=e"]);
   expect(app.done.map((round) => round.href)).toEqual(["/dashboard/acme/app/12?round=d"]);
-  expect(empty).toMatchObject({ sessions: 0, comments: 0, waiting: [], done: [] });
+  expect(app).toMatchObject({ roundCount: 1, openCount: 0, highCount: 0 });
+  expect(empty).toMatchObject({ roundCount: 0, openCount: 0, highCount: 0, waiting: [], done: [] });
   expect(overview([], [])).toEqual([]);
 });

@@ -1,12 +1,13 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { after } from "next/server";
+import { GET as readIcon } from "@/app/dashboard/icon/route";
 import { GET as readImage } from "@/app/dashboard/image/[round]/[comment]/route";
 import { POST as sendRound } from "@/app/api/qa-submissions/route";
 import { PUT as sendImage } from "@/app/api/qa-submissions/[round]/images/[comment]/route";
 import { PUT as sendIcon } from "@/app/api/qa-submissions/icon/route";
 import { database } from "@/server/database";
-import { handoffPrompt, linkBranch, listRounds, removeFromDashboard, roundComments, roundExport, roundPreview } from "@/server/dashboard";
+import { handoffPrompt, linkBranch, listProjects, listRounds, removeFromDashboard, roundComments, roundExport, roundPreview } from "@/server/dashboard";
 import { exchangeCode, issueCode } from "@/server/preview-access";
 import { attachImage, receiveRound } from "@/server/round-intake";
 import { feedbackSchema } from "@/widget/model";
@@ -53,17 +54,22 @@ it("applies each migration once", async () => {
   ]);
 });
 
-it("counts comment priorities independently for each round", async () => {
+it("counts all and open priorities per round and skips verified comments in the first high quote", async () => {
   const { project, from } = fresh();
-  const feedback = widgetExport({ project, comments: ["Contrast", "Spacing", "Alignment"] });
+  const feedback = widgetExport({ project, comments: ["Contrast", "Spacing", "Alignment", "Focus"] });
   feedback.batch.annotations[0].priority = "high";
-  await receiveRound(feedback, from, reviewer, noPulls);
+  feedback.batch.annotations[2].priority = "high";
+  feedback.batch.annotations[3].priority = "high";
+  const { id } = (await receiveRound(feedback, from, reviewer, noPulls))!;
+  await database()`UPDATE qa_comments SET done_at=now() WHERE round_id=${id} AND id=${feedback.batch.annotations[0].id}`;
   const next = widgetExport({ project, comments: ["Polish"] });
   next.batch.annotations[0].priority = "low";
   await receiveRound(next, from, reviewer, noPulls);
   expect(await listRounds(project)).toMatchObject([
-    { count: 1, priorities: { high: 0, medium: 0, low: 1 } },
-    { count: 3, priorities: { high: 1, medium: 2, low: 0 } },
+    { count: 1, priorities: { high: 0, medium: 0, low: 1 },
+      openCount: 1, openPriorities: { high: 0, medium: 0, low: 1 }, firstHigh: null },
+    { count: 4, priorities: { high: 3, medium: 1, low: 0 },
+      openCount: 3, openPriorities: { high: 2, medium: 1, low: 0 }, firstHigh: "Alignment" },
   ]);
 });
 
@@ -736,10 +742,13 @@ it("keeps the latest icon from a project's preview, once the project has a round
   expect(await icon()).toBeUndefined();
 
   expect((await submit()).status).toBe(201);
+  expect(await listProjects()).toContainEqual({ id: project, hasIcon: false, iconSource: null });
   const saved = await put(png);
   expect(saved.status).toBe(204);
   expect(saved.headers.get("Access-Control-Allow-Origin")).toBe(preview);
   expect(await icon()).toEqual({ icon: pngBytes, icon_source: source });
+  expect(await listProjects()).toContainEqual({ id: project, hasIcon: true, iconSource: source });
+  expect((await readIcon(new Request(`https://qa.example/dashboard/icon?project=${encodeURIComponent(project)}`))).status).toBe(401);
   const next = "n".repeat(43);
   expect((await put(png, pngBytes, `&source=${next}`)).status).toBe(204);
   expect((await icon()).icon_source).toBe(next);

@@ -225,14 +225,18 @@ it("adds missing source links in a batch and preserves the original check-offs",
 });
 
 it("leaves source alone for a stale check-off or evidence from a different preview commit", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  onTestFinished(() => { vi.useRealTimers(); });
   const { round, fetched, ids } = await sendRound();
   const commit = "a".repeat(40);
   const source = { commit, path: "src/Feature.tsx", line: 29 };
   await call("check_off_comments", { round, fetchedAt: fetched.fetchedAt, checkOffs: [pass(ids[0], { commit })] });
   const stale = await call("get_round", { round });
   await reopenComment(round, ids[0]);
+  vi.setSystemTime(Date.now() + 1);
   const fresh = await call("get_round", { round });
-  await call("check_off_comments", { round, fetchedAt: fresh.fetchedAt, checkOffs: [pass(ids[0], { commit })] });
+  const checked = await call("check_off_comments", { round, fetchedAt: fresh.fetchedAt, checkOffs: [pass(ids[0], { commit })] });
+  expect(checked.results[0].outcome).toBe("done");
   const latest = await call("get_round", { round });
   // The test database can report the same millisecond for consecutive requests.
   const staleAt = new Date(Date.parse(stale.fetchedAt) - 1).toISOString();
@@ -279,6 +283,9 @@ it.each([0, 1])("keeps a comment open when a reviewer reopens it %i ms after the
   const reopenedAt = new Date(Date.parse(stale.fetchedAt) + elapsed).toISOString();
   expect(results).toEqual([{ comment: ids[1], outcome: "conflict", reason: expect.any(String), reopenedAt }]);
   expect(await states(round)).toEqual(["open", "open", "open"]);
+  const reopened = (await roundComments(round))[1];
+  expect(new Date(reopened.reopenedAt!).toISOString()).toBe(reopenedAt);
+  expect(reopened).toMatchObject({ checkOff: null, previousCheckOff: { result: pass(ids[1]).result } });
 
   const ahead = new Date(Date.now() + 60_000).toISOString();
   expect(await call("check_off_comments", { round, fetchedAt: ahead, checkOffs: [pass(ids[1])] })).toEqual({

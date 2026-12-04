@@ -18,21 +18,35 @@ export type Round = {
   preview: string | null;
   created: string;
   handed: boolean;
+  handedAt?: string | null;
   reviewer: string | null;
   title: string;
   count: number;
   priorities: Record<Annotation["priority"], number>;
+  openCount: number;
+  openPriorities: Round["priorities"];
+  firstHigh: string | null;
   pr_title: string | null;
   merged: string | null;
+  commit?: string | null;
+  deploy?: string | null;
 };
+export type ListedProject = { id: string; hasIcon: boolean; iconSource: string | null };
 export const listProjects = () =>
-  database()<{ id: string }[]>`SELECT id FROM qa_projects ORDER BY id`;
+  database()<ListedProject[]>`
+    SELECT id, icon IS NOT NULL AS "hasIcon", icon_source AS "iconSource" FROM qa_projects ORDER BY id`;
+export const getProjectIcon = async (project: string) => {
+  const [row] = await database()<{ icon: Buffer | null }[]>`SELECT icon FROM qa_projects WHERE id=${project}`;
+  return row?.icon;
+};
 export const listRounds = (project?: string, session?: string) => {
   const db = database();
   return db<Round[]>`
   SELECT r.id,r.number,r.project,r.ref,r.session,r.export->'project'->>'branch' AS branch,r.export->'project'->>'previewUrl' AS preview,r.created_at::text AS created,r.handed_at IS NOT NULL AS handed,
     coalesce(r.reviewer_name,r.reviewer_email) AS reviewer,r.export->'batch'->>'title' AS title,
-    c.count,c.priorities,
+    c.count,c.priorities,c.open_count AS "openCount",c.open_priorities AS "openPriorities",
+    c.first_high AS "firstHigh",
+    ${session === undefined ? db`` : db`r.handed_at::text AS "handedAt",r.export->'project'->>'commit' AS commit,r.export->'project'->>'deploy' AS deploy,`}
     p.title AS pr_title,p.merged_at::text AS merged
     FROM qa_rounds r JOIN qa_reviews p USING(project,ref)
     CROSS JOIN LATERAL (
@@ -40,7 +54,16 @@ export const listRounds = (project?: string, session?: string) => {
         'high', count(*) FILTER (WHERE annotation->>'priority'='high'),
         'medium', count(*) FILTER (WHERE annotation->>'priority'='medium'),
         'low', count(*) FILTER (WHERE annotation->>'priority'='low')
-      ) AS priorities FROM qa_comments WHERE round_id=r.id
+      ) AS priorities,
+      count(*) FILTER (WHERE done_at IS NULL)::int AS open_count,
+      jsonb_build_object(
+        'high', count(*) FILTER (WHERE done_at IS NULL AND annotation->>'priority'='high'),
+        'medium', count(*) FILTER (WHERE done_at IS NULL AND annotation->>'priority'='medium'),
+        'low', count(*) FILTER (WHERE done_at IS NULL AND annotation->>'priority'='low')
+      ) AS open_priorities,
+      (array_agg(annotation->>'comment' ORDER BY position,id)
+        FILTER (WHERE done_at IS NULL AND annotation->>'priority'='high'))[1] AS first_high
+      FROM qa_comments WHERE round_id=r.id
     ) c
     WHERE true
       ${project === undefined ? db`` : db`AND r.project=${project}`}
@@ -48,13 +71,24 @@ export const listRounds = (project?: string, session?: string) => {
     ORDER BY r.created_at DESC,r.number DESC`;
 };
 /** A comment as the dashboard lists it. `done` is when an agent checked it off, with what the agent saw. */
-type ListedComment = Annotation & { image: boolean; done: string | null; checkOff: CheckOff | null };
+type ListedComment = Annotation & {
+  image: boolean;
+  done: string | null;
+  checkOff: CheckOff | null;
+  reopenedAt: string | null;
+  previousCheckOff: CheckOff | null;
+};
 export const roundComments = async (id: string): Promise<ListedComment[]> => {
   const rows = await database()`
-    SELECT c.annotation, s.comment_id IS NOT NULL AS image, c.done_at::text AS done, c.check_off
+    SELECT c.annotation, s.comment_id IS NOT NULL AS image, c.done_at::text AS done,
+      c.reopened_at::text AS "reopenedAt", c.check_off
     FROM qa_comments c LEFT JOIN qa_screenshots s ON s.round_id=c.round_id AND s.comment_id=c.id
     WHERE c.round_id=${id} ORDER BY c.position`;
-  return rows.map(({ annotation, image, done, check_off }) => ({ ...annotation, image, done, checkOff: done ? check_off : null }));
+  return rows.map(({ annotation, image, done, reopenedAt, check_off }) => ({
+    ...annotation, image, done, reopenedAt,
+    checkOff: done ? check_off : null,
+    previousCheckOff: !done && reopenedAt ? check_off : null,
+  }));
 };
 
 const ordered = <T extends object>(value: T, keys: string[]) =>

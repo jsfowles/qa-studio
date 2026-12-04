@@ -1,15 +1,15 @@
 "use client";
 
-import Link from "next/link";
-import { useSyncExternalStore } from "react";
-import { CheckCheck, ChevronRight, GitBranch, GitPullRequest, Hash, Import, MessageSquare } from "lucide-react";
-import { type overview, plural } from "../format";
+import { useState, useSyncExternalStore } from "react";
+import { ArrowRight, Check, ChevronRight } from "lucide-react";
+import { type overview, plural, shortName } from "../format";
 import { RemoveItem } from "./RemoveItem";
 import { SentTime } from "./SentTime";
 import page from "../[[...path]]/page.module.scss";
 import s from "./ProjectSidebar.module.scss";
 
 type Project = ReturnType<typeof overview>[number];
+type Round = Project["waiting"][number];
 
 const subscribe = (notify: () => void) => {
   window.addEventListener("hashchange", notify);
@@ -17,80 +17,117 @@ const subscribe = (notify: () => void) => {
 };
 const projectHash = () => window.location.hash.slice(1);
 const defaultHash = () => "";
-const shortName = (project: Project) => project.id.split("/").at(-1);
-const stats = (project: Project) => plural(project.sessions, "session") + " · " + plural(project.comments, "comment");
 
-const icons = { pr: GitPullRequest, branch: GitBranch, ticket: Hash, none: Import, handed: CheckCheck };
+const stats = (project: Project) => {
+  if (!project.roundCount) return "No rounds yet";
+  const rounds = plural(project.roundCount, "round");
+  return project.waiting.length ? `${rounds} · ${project.openCount} open` : rounds;
+};
 
-const roundRow = (round: Project["waiting"][number]) => {
-  const Icon = icons[round.icon];
+const ProjectIcon = ({ project, large }: { project: Project; large?: boolean }) => {
+  const [failed, setFailed] = useState(false);
+  const name = shortName(project.id);
+  const label = name.replace(/^mt-/i, "") || name;
   return (
-    <Link key={round.href} href={round.href} className={s.round}>
-      <span className={s.source} data-green={round.green}><Icon aria-hidden="true" /></span>
-      <span className={s.description}>
-        <strong>{round.title}</strong>
-        <small>
-          {round.byline} · <SentTime at={new Date(round.created).toISOString()} />
-        </small>
-      </span>
-      <span className={s.counts}>
-        <span><MessageSquare aria-hidden="true" /> {plural(round.count, "comment")}</span>
-        {round.count > 0 && (
-          <span className={s.priorities}>
-            {(["high", "medium", "low"] as const).map((priority) => round.priorities[priority] > 0 && (
-              <span key={priority} data-priority={priority}>{round.priorities[priority]} {priority}</span>
+    <span className={large ? `${s.icon} ${s.largeIcon}` : s.icon} aria-hidden="true">
+      {project.iconUrl && !failed
+        ? <img src={project.iconUrl} alt="" width={64} height={64} onError={() => setFailed(true)}
+            ref={(image) => {
+              if (image?.complete && image.naturalWidth === 0) setFailed(true);
+            }} />
+        : label[0]?.toUpperCase()}
+    </span>
+  );
+};
+
+const RoundDetails = ({ round }: { round: Round }) => (
+  <span className={s.details}><strong>{round.title}</strong><small>{round.byline}</small></span>
+);
+
+const RoundCard = ({ round }: { round: Round }) => {
+  const { high, medium, low } = round.openPriorities;
+  return (
+    <article className={s.round}>
+      <div className={s.roundHead}>
+        <a href={round.href} className={s.roundName}><RoundDetails round={round} /></a>
+        <SentTime at={new Date(round.created).toISOString()} />
+      </div>
+      {round.firstHigh && (
+        <>
+          <p className={s.quote}><q>{round.firstHigh}</q><span className={page.srOnly}> (high priority)</span></p>
+          {high > 1 && <p className={s.more}>{high - 1} more high</p>}
+        </>
+      )}
+      <div className={s.foot}>
+        {round.openCount > 0 && (
+          <span className={s.segments} aria-hidden="true">
+            {(["high", "medium", "low"] as const).map((priority) => round.openPriorities[priority] > 0 && (
+              <span key={priority} data-priority={priority} style={{ flexGrow: round.openPriorities[priority] }} />
             ))}
           </span>
         )}
-      </span>
-      <ChevronRight aria-hidden="true" className={s.chevron} />
-    </Link>
+        <p className={s.counts}>
+          <span>{round.openCount} open</span> · <strong>{high} high</strong> · {medium} med · {low} low
+        </p>
+        <a href={round.href} className={s.open} aria-label={`Open round · ${round.title} · ${round.byline}`}>
+          Open round <ArrowRight aria-hidden="true" />
+        </a>
+      </div>
+    </article>
   );
 };
 
 export const ProjectSidebar = ({ projects }: { projects: Project[] }) => {
   const hash = useSyncExternalStore(subscribe, projectHash, defaultHash);
   const current = projects.find(({ id }) => encodeURI(id) === hash) ?? projects[0];
-  const waiting = projects.flatMap((project) => project.waiting);
+  const waiting = projects.filter((project) => project.waiting.length);
+  const rounds = waiting.reduce((n, project) => n + project.waiting.length, 0);
+  const high = waiting.reduce((n, project) => n + project.highCount, 0);
+  const location = waiting.length === 1
+    ? `${rounds === 2 ? "Both in" : rounds > 2 ? "All in" : "In"} ${shortName(waiting[0].id)}`
+    : `Across ${plural(waiting.length, "project")}`;
   return (
     <>
-      <div className={page.summary}>
-        <h1 className={page.heading}>{waiting.length ? <><em>{plural(waiting.length, "round")}</em> to review</> : "Nothing to review"}</h1>
-        {waiting.length > 0 && (
-          <p className={page.muted}>{plural(waiting.reduce((n, round) => n + round.count, 0), "comment")} across{" "}
-            {plural(projects.filter((project) => project.waiting.length).length, "project")} awaiting review</p>
+      <div className={s.summary}>
+        <h1>{rounds ? `${plural(rounds, "round")} to review` : "Nothing to review"}</h1>
+        {rounds > 0 && (
+          <p>{location} · <span data-high={high > 0}>{plural(high, "high-priority comment")}</span></p>
         )}
       </div>
       {current && (
-        <div className={`${page.columns} ${s.layout}`}>
-          <aside className={page.side}>
-            <nav className={`${page.roundNav} ${s.projects}`} aria-label="Projects">
-              {projects.map((project) => (
-                <a key={project.id} className={page.roundLink} href={"#" + encodeURI(project.id)}
-                  aria-current={project === current ? "page" : undefined}>
-                  <i className={s.indicator} data-status={project.waiting.length ? "waiting" : project.done.length ? "handed" : "empty"} />
-                  <span className={page.roundText}><strong>{shortName(project)}</strong><small>{stats(project)}</small></span>
-                  {project.waiting.length ? <span className={s.status}>{project.waiting.length} to review</span>
-                    : project.done.length > 0 && <span className={s.handed}>Handed off</span>}
-                </a>
-              ))}
-            </nav>
-          </aside>
-          <section key={current.id} className={`${page.opened} ${s.pane}`} aria-labelledby="project-name">
-            <header className={s.head} data-status={current.waiting.length ? "waiting" : current.done.length ? "handed" : "empty"}>
-              <div><h2 id="project-name">{shortName(current)}</h2><small>{stats(current)}</small></div>
-              {current.waiting.length ? <span className={page.pill}>{current.waiting.length} to review</span>
-                : current.done.length > 0 && <span className={s.handed}>Handed off</span>}
-              <RemoveItem target={{ kind: "project", project: current.id }} label={current.id} destination="/dashboard" />
+        <div className={s.layout}>
+          <nav className={s.projects} aria-label="Projects">
+            {projects.map((project) => (
+              <a key={project.id} className={s.project} href={"#" + encodeURI(project.id)}
+                aria-current={project === current ? "page" : undefined}>
+                <ProjectIcon project={project} />
+                <span className={s.projectText}><strong>{shortName(project.id)}</strong><small>{stats(project)}</small></span>
+                {project.highCount > 0 ? <span className={s.high}>{project.highCount} high</span>
+                  : project.waiting.length === 0 && project.done.length > 0 && (
+                    <span className={s.handed}><Check aria-hidden="true" />Done</span>
+                  )}
+              </a>
+            ))}
+          </nav>
+          <section key={current.id} className={s.pane} aria-labelledby="project-name">
+            <header className={s.head}>
+              <ProjectIcon project={current} large />
+              <div><h2 id="project-name">{shortName(current.id)}</h2><small>{current.id}</small></div>
+              <RemoveItem target={{ kind: "project", project: current.id }} label={current.id} destination="/dashboard"
+                actionsLabel="Project actions" />
             </header>
-            {current.waiting.map(roundRow)}
-            {current.done.length > 0 && (
-              <details className={s.done}>
-                <summary><ChevronRight aria-hidden="true" /> {current.done.length} handed off</summary>
-                {current.done.map(roundRow)}
-              </details>
-            )}
-            {!current.sessions && <p className={s.empty}>No rounds yet</p>}
+            <h3 className={s.sectionTitle}>To review <span>{current.waiting.length}</span></h3>
+            {current.waiting.map((round) => <RoundCard key={round.href} round={round} />)}
+            {current.waiting.length === 0 && <p className={s.empty}>{current.done.length ? "No rounds to review" : "No rounds yet"}</p>}
+            <h3 className={`${s.sectionTitle} ${s.done}`}>Done <span>{current.done.length}</span></h3>
+            {current.done.map((round) => (
+              <a key={round.href} href={round.href} className={s.doneRound}>
+                <RoundDetails round={round} />
+                <SentTime at={new Date(round.created).toISOString()} />
+                <ChevronRight aria-hidden="true" />
+              </a>
+            ))}
+            {current.done.length === 0 && <p className={s.empty}>Rounds land here once you mark them done.</p>}
           </section>
         </div>
       )}

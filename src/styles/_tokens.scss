@@ -83,11 +83,11 @@
   display: grid;
   place-items: center;
   flex: none;
-  width: 36px;
-  height: 36px;
+  width: var(--qa-control);
+  height: var(--qa-control);
   padding: 0;
   border: 1px solid var(--qa-rim);
-  border-radius: 999px;
+  border-radius: var(--qa-radius-pill);
   background: color-mix(in srgb, var(--qa-surface) 60%, transparent);
   color: var(--qa-muted);
   cursor: pointer;
@@ -110,7 +110,7 @@
     --priority: var(--qa-warning);
   }
   &[data-priority="low"] {
-    --priority: var(--qa-ok);
+    --priority: var(--qa-muted);
   }
 }
 

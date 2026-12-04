@@ -1,5 +1,5 @@
 "use client";
-import { Check, ChevronRight, Copy, Eye, Image as ImageIcon, X } from "lucide-react";
+import { Check, ChevronRight, Copy, FileText, Image as ImageIcon, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { ScreenshotInfo } from "@/server/dashboard";
 import { handoffPreview, handoffText } from "@/app/dashboard/actions";
@@ -76,12 +76,12 @@ const toLines = (v: unknown, folds: Set<string>, depth = 0, key?: string, comma 
 
 /** Copies text that is still loading. The clipboard write starts during the click, which Safari requires. */
 export const copyHandoff = async (kind: Kind, data: ReturnType<typeof handoffText>) => {
-  const text = data.then(({ text }) => text);
-  if (typeof ClipboardItem !== "undefined" && navigator.clipboard.write) {
-    const blob = text.then((value) => new Blob([value], { type: "text/plain" }));
-    await navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]);
+  if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+    const blob = data.then(({ text }) => new Blob([text], { type: "text/plain" }));
+    await Promise.all([blob, navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })])]);
   } else {
-    await navigator.clipboard.writeText(await text);
+    const { text } = await data;
+    await navigator.clipboard.writeText(text);
   }
   return (await data).imagesOmitted ? "JSON copied without images. Copy each comment to include its image." : `${kind} copied`;
 };
@@ -92,12 +92,16 @@ export const HandoffPreview = ({
   number,
   meta,
   comment,
+  onClose,
+  renderTrigger,
 }: {
   id: string;
   number: number;
   meta: ReactNode;
-  comment?: { id: string; n: number };
-}) => {
+} & (
+  | { comment: { id: string; n: number }; renderTrigger?: never; onClose?: never }
+  | { comment?: never; renderTrigger: (open: () => void) => ReactNode; onClose: () => void }
+)) => {
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useId();
   const [tab, setTab] = useState<Kind>("Prompt");
@@ -188,18 +192,13 @@ export const HandoffPreview = ({
           type="button"
           className={s.peek}
           onClick={open}
-          aria-label={`Preview comment ${comment.n} prompt and JSON`}
-          title="Preview prompt and JSON"
+          aria-label={`Show the prompt for comment ${comment.n}`}
+          title="Show the prompt for this comment"
         >
-          <Eye aria-hidden="true" />
+          <FileText aria-hidden="true" />
         </button>
-      ) : (
-        <button type="button" className={s.open} onClick={open}>
-          <Eye />
-          Preview prompt and JSON
-        </button>
-      )}
-      <dialog ref={dialog} className={s.sheet} aria-labelledby={title} closedby="any">
+      ) : renderTrigger(open)}
+      <dialog ref={dialog} className={s.sheet} aria-labelledby={title} closedby="any" onClose={onClose}>
         <header className={s.head}>
           <div>
             <h1 id={title}>{comment ? `Comment ${comment.n} · Round ${number}` : `Hand off round ${number}`}</h1>

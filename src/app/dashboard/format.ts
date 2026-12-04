@@ -1,4 +1,4 @@
-import type { Round } from "@/server/dashboard";
+import type { ListedProject, Round } from "@/server/dashboard";
 export const day = (value: string) =>
   new Intl.DateTimeFormat("en-US", {
     month: "short",
@@ -7,6 +7,7 @@ export const day = (value: string) =>
   }).format(new Date(value));
 export const projectPath = (id: string) =>
   "/dashboard/" + id.split("/").map(encodeURIComponent).join("/");
+export const shortName = (id: string) => id.split("/").at(-1) || id;
 export const resolveDashboardPath = (segments: string[], projects: { id: string }[]) => {
   const path = segments.join("/");
   if (!segments.length) return {};
@@ -44,43 +45,49 @@ export const pullRequests = (group: Round[]) =>
   [...new Map(group.filter((r) => r.ref !== "none").map((r) => [r.ref, r])).values()].reverse();
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const sidebarRound = (round: Round) => {
-  const kind = sessionKind(round.session);
-  const hasPull = round.ref !== "none";
-  const title = round.pr_title || sessionLabel(round);
-  const source = hasPull ? "#" + round.ref : kind === "branch" ? "Branch only" : "";
-  const icon: SessionKind | "handed" = round.handed ? "handed"
-    : round.reviewer === "Imported" ? "none"
-    : hasPull ? "pr"
-    : kind;
+  const kind = { pr: "Pull request", branch: "Branch", ticket: "Linear ticket", none: "" }[sessionKind(round.session)];
   return {
     href: exactRoundPath(round),
-    title,
-    byline: [source !== title && source, `Round ${round.number}`, round.reviewer?.split(/[ @]/)[0]].filter(Boolean).join(" · "),
+    title: sessionLabel(round),
+    byline: [kind, `Round ${round.number}`, round.reviewer?.split(/[ @]/)[0]].filter(Boolean).join(" · "),
     created: round.created,
-    icon,
-    green: hasPull || round.handed,
-    count: round.count,
-    priorities: round.priorities,
-  } as const;
+    openCount: round.openCount,
+    openPriorities: round.openPriorities,
+    firstHigh: round.firstHigh,
+  };
 };
 /** Rounds arrive newest first. The first round of each project determines its sidebar position. */
-export const overview = (projects: { id: string }[], rounds: Round[]) => {
+export const overview = (projects: ListedProject[], rounds: Round[]) => {
   const byProject = new Map<string, Round[]>();
   for (const round of rounds) {
     const own = byProject.get(round.project);
     if (own) own.push(round);
     else byProject.set(round.project, [round]);
   }
-  for (const { id } of projects) {
+  const withIcons = new Map<string, ListedProject>();
+  const sourceCounts = new Map<string, number>();
+  for (const project of projects) {
+    const { id, hasIcon, iconSource } = project;
     if (!byProject.has(id)) byProject.set(id, []);
+    if (hasIcon) {
+      withIcons.set(id, project);
+      if (iconSource) sourceCounts.set(iconSource, (sourceCounts.get(iconSource) ?? 0) + 1);
+    }
   }
-  return Array.from(byProject, ([id, own]) => ({
-    id,
-    sessions: new Set(own.map((round) => round.session)).size,
-    comments: own.reduce((n, round) => n + round.count, 0),
-    waiting: own.filter((round) => !round.handed).map(sidebarRound),
-    done: own.filter((round) => round.handed).map(sidebarRound),
-  }));
+  return Array.from(byProject, ([id, own]) => {
+    const project = withIcons.get(id);
+    const shared = project?.iconSource && (sourceCounts.get(project.iconSource) ?? 0) > 1;
+    const waiting = own.filter((round) => !round.handed).map(sidebarRound);
+    return {
+      id,
+      iconUrl: project && !shared ? `/dashboard/icon?project=${encodeURIComponent(id)}` : null,
+      roundCount: own.length,
+      openCount: waiting.reduce((n, round) => n + round.openCount, 0),
+      highCount: waiting.reduce((n, round) => n + round.openPriorities.high, 0),
+      waiting,
+      done: own.filter((round) => round.handed).map(sidebarRound),
+    };
+  });
 };
 export const splitComment = (text: string) => {
   const first =
