@@ -1,11 +1,11 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
-import { hasSession } from "@/server/auth";
+import { hasSession, sessionUser } from "@/server/auth";
 import { reopenComment } from "@/server/check-offs";
 import { database } from "@/server/database";
-import { handoffPrompt, roundExport, roundPreview, removeFromDashboard, type Removal, type Round } from "@/server/dashboard";
-import { claimRoundCompletion, scheduleRoundNotification } from "@/server/round-notifications";
+import { handoffPrompt, roundExport, roundPreview, removeFromDashboard, type Removal } from "@/server/dashboard";
+import { claimRoundCompletion, notificationReviewer, readRoundHandoff, scheduleRoundNotification } from "@/server/round-notifications";
 
 const origin = async () => {
   const sent = await headers();
@@ -37,12 +37,17 @@ export const handoffPreview = async (id: string, comment?: string) => {
 };
 
 export const markHandedOff = async (id: string) => {
-  if (!(await hasSession())) throw new Error("Sign in to hand off a round.");
+  const user = await sessionUser();
+  if (!user) throw new Error("Sign in to hand off a round.");
   const saved = await database().begin(async (tx) => {
-    const [round] = await tx<Pick<Round, "id" | "project" | "session" | "number">[]>`
-      UPDATE qa_rounds SET handed_at=now() WHERE id=${id} AND handed_at IS NULL
-      RETURNING id, project, session, number`;
-    if (round) return { round, completed: await claimRoundCompletion(tx, id) };
+    const [handoff] = await tx`
+      UPDATE qa_rounds SET handed_at=now(), handed_by=${notificationReviewer(user)}
+      WHERE id=${id} AND handed_at IS NULL
+      RETURNING id`;
+    if (handoff) {
+      const completed = await claimRoundCompletion(tx, id);
+      return { round: completed ?? await readRoundHandoff(tx, id), completed };
+    }
   });
   if (saved) {
     scheduleRoundNotification({ ...saved.round, event: "handedOff" });

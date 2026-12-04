@@ -7,7 +7,7 @@ import { GET as readImage } from "@/app/dashboard/image/[round]/[comment]/route"
 import { POST as sendRound } from "@/app/api/qa-submissions/route";
 import { PUT as sendImage } from "@/app/api/qa-submissions/[round]/images/[comment]/route";
 import { markHandedOff, reopen } from "@/app/dashboard/actions";
-import { hasSession } from "@/server/auth";
+import { hasSession, sessionUser } from "@/server/auth";
 import { database } from "@/server/database";
 import { handoffPrompt, linkBranch, listRounds, removeFromDashboard, roundComments, roundExport, roundPreview } from "@/server/dashboard";
 import { exchangeCode, issueCode } from "@/server/preview-access";
@@ -23,6 +23,7 @@ vi.mock("next/server", () => ({ after: vi.fn() }));
 vi.mock("@/server/auth", async (original) => ({
   ...await original<typeof import("@/server/auth")>(),
   hasSession: vi.fn(async () => false),
+  sessionUser: vi.fn(async () => null),
 }));
 
 const reviewer = { name: "Sam Reviewer", email: "sam@example.com" };
@@ -44,6 +45,7 @@ beforeAll(async () => {
 afterAll(() => stop());
 afterEach(() => {
   vi.mocked(after).mockReset();
+  vi.mocked(sessionUser).mockResolvedValue(null);
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
@@ -59,6 +61,7 @@ it("applies each migration once", async () => {
     "003-check-offs.sql",
     "004-pr-author.sql",
     "005-round-completion.sql",
+    "006-round-handoff-actor.sql",
   ]);
 });
 
@@ -584,12 +587,11 @@ it("posts once after a round's first handoff confirmation", async () => {
   await expect(markHandedOff(id)).rejects.toThrow("Sign in");
   expect(after).not.toHaveBeenCalled();
 
-  vi.mocked(hasSession).mockResolvedValue(true);
-  try {
-    await Promise.all([markHandedOff(id), markHandedOff(id), markHandedOff("missing")]);
-  } finally {
-    vi.mocked(hasSession).mockResolvedValue(false);
-  }
+  vi.mocked(sessionUser).mockResolvedValue({ name: "Alex Handoff", email: "alex@example.com", expires: 0 });
+  await Promise.all([markHandedOff(id), markHandedOff(id), markHandedOff("missing")]);
+  vi.mocked(sessionUser).mockResolvedValue({ ...reviewer, expires: 0 });
+  await markHandedOff(id);
+  expect((await database()`SELECT handed_by FROM qa_rounds WHERE id=${id}`)[0].handed_by).toBe("Alex Handoff");
   expect(await listRounds(project)).toMatchObject([{ id, handed: true }]);
   expect(revalidatePath).toHaveBeenCalledWith("/dashboard", "layout");
   expect(after).toHaveBeenCalledOnce();
@@ -600,15 +602,17 @@ it("posts once after a round's first handoff confirmation", async () => {
   const [destination, request] = slack.mock.calls[0];
   expect(destination).toBe(webhook);
   expect(JSON.parse(String(request?.body))).toMatchObject({
-    text: `QA handoff confirmed\n${project} · Round 1\nOpen round: ${dashboard}/dashboard/${project}/1544?round=${id}`,
+    text: `QA handoff confirmed\n${project} · Round 1 · PR #1544\nHandoff confirmed by Alex Handoff.\n0 of 1 comment checked off.\nOpen round: ${dashboard}/dashboard/${project}/1544?round=${id}`,
   });
 });
 
-it.each(["verification", "handoff", "both", "recheck after reopen"] as const)("announces a verified handoff once with %s", async (last) => {
+it.each(["verification", "handoff", "both", "recheck after reopen", "legacy handoff"] as const)("announces a verified handoff once with %s", async (last) => {
   const token = "agent-token-0123456789abcdef0123456789";
   vi.stubEnv("QA_AGENT_TOKEN", token);
   const project = "mangomint/mt-www";
-  const sent = widgetExport({ project, branch: `jakef/${randomUUID()}`, comments: ["Move the logo.", "Fix the link."] });
+  const ticket = last === "handoff" ? "GROW-9821" : null;
+  const branch = ticket ? `jakef/${ticket.toLowerCase()}-test` : `jakef/${randomUUID()}`;
+  const sent = widgetExport({ project, branch, comments: ["Move the logo.", "Fix the link."] });
   const { id } = (await receiveRound(sent, { project, origin: preview }, reviewer, noPulls))!;
   const slack = mockSlack().mockImplementation(async () => new Response("ok"));
   const agent = async (name: string, args: Record<string, unknown> = {}) => {
@@ -627,11 +631,14 @@ it.each(["verification", "handoff", "both", "recheck after reopen"] as const)("a
   }));
   const verify = (checkOff: typeof first) => agent("check_off_comments", { fetchedAt, checkOffs: [checkOff] });
   const handoff = () => markHandedOff(id);
+  const legacy = last === "legacy handoff";
+  vi.mocked(sessionUser).mockResolvedValue({ name: null, email: "alex@example.com", expires: 0 });
   vi.mocked(hasSession).mockResolvedValue(true);
   try {
-    if (last === "verification") await handoff();
+    if (legacy) await database()`UPDATE qa_rounds SET handed_at=now() WHERE id=${id}`;
     await verify(first);
-    expect(after).toHaveBeenCalledTimes(last === "verification" ? 1 : 0);
+    expect(after).not.toHaveBeenCalled();
+    if (last === "verification") await handoff();
     if (last === "both") await Promise.all([verify(final), handoff()]);
     else {
       await verify(final);
@@ -653,14 +660,26 @@ it.each(["verification", "handoff", "both", "recheck after reopen"] as const)("a
   } finally {
     vi.mocked(hasSession).mockResolvedValue(false);
   }
-  expect(after).toHaveBeenCalledTimes(2);
+  expect(after).toHaveBeenCalledTimes(legacy ? 1 : 2);
   expect(slack).not.toHaveBeenCalled();
   await deliver(0);
-  await deliver(1);
-  const posts = slack.mock.calls.map(([, options]) => JSON.parse(String(options?.body)).text);
-  expect(posts.filter(post => post.startsWith("QA verified and handoff complete"))).toEqual([
-    `QA verified and handoff complete\n${project} · Round 1\nOpen round: ${dashboard}/dashboard/${project}/${sent.project.branch!.replace("/", "-")}?round=${id}`,
-  ]);
+  if (!legacy) await deliver(1);
+  const posts = slack.mock.calls.map(([, options]) => JSON.parse(String(options?.body)));
+  const completed = posts.filter(post => post.text.startsWith("QA verified and handoff complete"));
+  const actor = legacy ? "Handoff confirmer was not recorded." : "Handoff confirmed by alex.";
+  const context = [project, "Round 1", ...(ticket ? [ticket] : []), branch].join(" · ");
+  const summary = `QA verified and handoff complete\n${context}\n${actor}\nQA Studio MCP checked off 2 of 2 comments.`;
+  const link = `${dashboard}/dashboard/${project}/${ticket ?? branch.replace("/", "-")}?round=${id}`;
+  expect(completed).toMatchObject([{
+    text: `${summary}\nOpen round: ${link}`,
+    blocks: [
+      { type: "section", text: { type: "plain_text", text: summary } },
+      { type: "context", elements: [{ type: "mrkdwn", text: `<${link}|Open round>` }] },
+    ],
+  }]);
+  if (last === "verification") {
+    expect(posts[0].text).toContain("Handoff confirmed by alex.\nQA Studio MCP checked off 1 of 2 comments.");
+  }
 });
 
 it("routes an expanded retry to its owning rounds and only announces new comments", async () => {
