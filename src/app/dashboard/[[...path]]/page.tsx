@@ -111,12 +111,17 @@ const CommentFacts = ({ item }: { item: Comment }) => {
   const size = `${viewport.width} × ${viewport.height}`;
   const applies = targetLabel(item);
   const facts = (
-    <dl className={s.facts}>
-      <div><dt>Element</dt><dd>{element}{selector && <code title={selector}>{selector}</code>}</dd></div>
-      <div><dt>Page</dt><dd><a href={url}>{page}</a>{path === "/" && <code>{path}</code>}</dd></div>
-      <div><dt>Seen at</dt><dd>{size}{breakpoint.label && <span>{breakpoint.label}</span>}</dd></div>
-      <div><dt>Applies to</dt><dd>{applies}</dd></div>
-    </dl>
+    <>
+      <dl className={s.facts}>
+        <div><dt>Page</dt><dd><a href={url}>{page}</a>{path === "/" && <> <span>{path}</span></>}</dd></div>
+        <div><dt>Seen at</dt><dd>{size}{breakpoint.label && <> <span>{breakpoint.label}</span></>}</dd></div>
+        <div><dt>Applies to</dt><dd>{applies}</dd></div>
+      </dl>
+      <dl className={s.elementFact}>
+        <dt>Element</dt>
+        <dd>{element}{selector && <code tabIndex={0} title={selector}>{selector}</code>}</dd>
+      </dl>
+    </>
   );
   return (
     <>
@@ -145,8 +150,8 @@ const CommentRow = ({ item, n, round, total }: { item: Comment; n: number; round
   );
   const content = (
     <div className={s.commentContent}>
+      {body && <p>{body}</p>}
       <div className={s.copy}>
-        {body && <p>{body}</p>}
         <CommentFacts item={item} />
         {(item.image || item.video || marks > 0) && (
           <div className={s.attachments}>
