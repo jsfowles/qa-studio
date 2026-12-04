@@ -127,6 +127,24 @@ it("sends every draft on the preview as one round, then forgets them", () => {
   expect(tab(storage, `${preview}/about/`).load()).toEqual([]);
 });
 
+it("clears only the completed snapshots when another tab edits a draft during submission", () => {
+  const storage = memoryStorage();
+  const here = tab(storage);
+  here.load();
+  const pending = comment("Pending image.");
+  const edited = comment("Original before upload.");
+  const complete = comment("Uploaded.");
+  const submitted = [pending, edited, complete];
+  here.save(submitted, keep);
+  const other = tab(storage);
+  other.load();
+  other.save([pending, { ...edited, comment: "Edited during upload." }, complete], keep);
+
+  const remaining = here.finishRound(submitted, [edited, complete]);
+  expect(texts(remaining).sort()).toEqual(["Edited during upload.", "Pending image."]);
+  expect(tab(storage).load()).toEqual(remaining);
+});
+
 it("writes the round's prompt from its project and each comment, without a project brief", () => {
   const here = tab(memoryStorage());
   here.load();

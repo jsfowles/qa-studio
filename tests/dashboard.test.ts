@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { overview, projectPath, resolveDashboardPath, splitComment } from "@/app/dashboard/format";
 import { database } from "@/server/database";
-import { githubDetails, pullForBranch, roundExport, type Round } from "@/server/dashboard";
+import { githubDetails, pullForBranch, pullForCommit, roundExport, type Round } from "@/server/dashboard";
 import { receiveRound, sessionKey } from "@/server/round-intake";
 
 it("keeps single-sentence comments intact and splits longer feedback", () => {
@@ -103,14 +103,43 @@ it("finds the pull request a branch opened", async () => {
     .mockResolvedValueOnce(Response.json([]));
   vi.stubGlobal("fetch", lookup);
   try {
-    expect(await pullForBranch("mangomint/mt-www", "jakef/cms-grow-130")).toEqual({
+    expect(await pullForBranch("mangomint/mt-www", "jakef/cms-grow-130")).toMatchObject({
       ref: "1580", title: "New identity page template sections", merged: null,
     });
     expect(lookup.mock.calls[0][0]).toBe(
       "https://api.github.com/repos/mangomint/mt-www/pulls?state=all&per_page=1&head=mangomint%3Ajakef%2Fcms-grow-130"
     );
-    expect(await pullForBranch("mangomint/mt-www", "no-pr-yet")).toBeNull();
+    expect(await pullForBranch("mangomint/mt-www", "no-pr-yet", "open")).toBeNull();
+    expect(lookup.mock.calls[1][0]).toContain("state=open&");
     expect(await pullForBranch("page-feedback", "jakef/x")).toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  }
+});
+
+it("links a commit to a single open or merged PR", async () => {
+  const draft = { number: 7763, title: "Add QA Studio", state: "open", draft: true };
+  const closed = { ...draft, state: "closed", merged_at: null };
+  const merged = { ...closed, merged_at: "2026-01-02T00:00:00Z" };
+  vi.stubEnv("QA_GITHUB_TOKEN", "test");
+  const lookup = vi.fn();
+  vi.stubGlobal("fetch", lookup);
+  try {
+    for (const [matches, ref] of [
+      [[draft], "7763"],
+      [[merged], "7763"],
+      [[closed], null],
+      [[draft, { ...draft, number: 7764 }], null],
+      [[], null],
+    ] as const) {
+      lookup.mockResolvedValueOnce(Response.json(matches));
+      const result = await pullForCommit("mangomint/mt-app", "a".repeat(40));
+      expect(result?.ref ?? null).toBe(ref);
+    }
+    expect(lookup.mock.calls[0][0]).toBe(`https://api.github.com/repos/mangomint/mt-app/commits/${"a".repeat(40)}/pulls?per_page=2`);
+    expect(await pullForCommit("mangomint/mt-app", "../pulls")).toBeNull();
+    expect(lookup).toHaveBeenCalledTimes(5);
   } finally {
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
@@ -119,7 +148,7 @@ it("finds the pull request a branch opened", async () => {
 
 it("shapes the projects home from rounds listed newest first", () => {
   const round = (id: string, project: string, session: string, handed: boolean, count: number) =>
-    ({ id, number: 1, project, session, handed, count }) as Round;
+    ({ id, number: 1, project, session, handed, count, ref: "none" }) as Round;
   // GROW-1's latest round is handed off, but an older one still waits; GROW-2 holds the newest waiting round.
   const rounds = [
     round("a", "acme/www", "GROW-1", true, 2),
@@ -130,15 +159,12 @@ it("shapes the projects home from rounds listed newest first", () => {
   ];
   const view = overview([{ id: "acme/app" }, { id: "acme/www" }, { id: "acme/empty" }], rounds);
 
-  expect(view).toMatchObject({ toReview: 2, comments: 10, sessions: 4 });
-  expect(view.next?.shown.id).toBe("b");
-  const [app, www, empty] = view.projects;
-  expect(app).toMatchObject({ id: "acme/app", toReview: 0, comments: 4, waiting: [] });
-  expect(app.done.map((s) => s.shown.id)).toEqual(["d"]);
-  expect(www).toMatchObject({ toReview: 2, comments: 6 });
-  expect(www.done.map((s) => s.shown.id)).toEqual(["e"]);
-  expect(www.waiting.map((s) => [s.latest.id, s.shown.id])).toEqual([["a", "c"], ["b", "b"]]);
-  expect(empty).toMatchObject({ toReview: 0, comments: 0, waiting: [], done: [] });
-
-  expect(overview([], []).next).toBeUndefined();
+  expect(view.map(({ id }) => id)).toEqual(["acme/www", "acme/app", "acme/empty"]);
+  const [www, app, empty] = view;
+  expect(www).toMatchObject({ sessions: 3, comments: 6 });
+  expect(www.waiting.map((round) => round.href)).toEqual(["/dashboard/acme/www/GROW-2?round=b", "/dashboard/acme/www/GROW-1?round=c"]);
+  expect(www.done.map((round) => round.href)).toEqual(["/dashboard/acme/www/GROW-1?round=a", "/dashboard/acme/www/12?round=e"]);
+  expect(app.done.map((round) => round.href)).toEqual(["/dashboard/acme/app/12?round=d"]);
+  expect(empty).toMatchObject({ sessions: 0, comments: 0, waiting: [], done: [] });
+  expect(overview([], [])).toEqual([]);
 });

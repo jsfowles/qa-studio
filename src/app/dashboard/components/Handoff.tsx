@@ -63,8 +63,8 @@ export const Handoff = ({
           </p>
         </div>
         <div className={s.dots} aria-hidden="true">
-          {priorities.slice(0, 3).map((p, i) => (
-            <i key={i} data-priority={p} />
+          {priorities.map((priority) => (
+            <i key={priority} data-priority={priority} />
           ))}
         </div>
       </div>

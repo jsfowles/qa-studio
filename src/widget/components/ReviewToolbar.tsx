@@ -1,14 +1,14 @@
 import styles from "./ReviewToolbar.module.scss";
 import sharedStyles from "./Widget.module.scss";
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { Ellipsis, List, MessageSquareText, X } from "lucide-react";
+import { ArrowUpRight, Code, Ellipsis, EyeOff, List, MessageSquareText, Pin, PinOff, X } from "lucide-react";
 
 // Command-period on Apple devices, Control-period elsewhere.
 const apple = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 export const toolbarShortcut = apple ? "Meta+." : "Control+.";
 const toolbarShortcutLabel = apple ? "⌘." : "Ctrl+.";
 const commentShortcut = "C";
-const enabledControls = ":scope > button:not(:disabled)";
+const enabledControls = ":scope > :is(button:not(:disabled), a[href])";
 
 const moveControlFocus = (
   event: ReactKeyboardEvent<HTMLElement>,
@@ -81,6 +81,7 @@ export const useToolbarShortcuts = (
 
 type ReviewToolbarProps = {
   name: string;
+  dashboardUrl: string;
   activeId: string;
   onFocus: (id: string) => void;
   canComment: boolean;
@@ -100,7 +101,7 @@ type ReviewToolbarProps = {
 };
 
 export const ReviewToolbar = ({
-  name, activeId, onFocus, canComment, draftCount, trayOpen, busy, pins, interacting, editing,
+  name, dashboardUrl, activeId, onFocus, canComment, draftCount, trayOpen, busy, pins, interacting, editing,
   onCancel, onComment, onDrafts, onTogglePins, onViewJson, onHide,
 }: ReviewToolbarProps) => {
   const [moreOpen, setMoreOpen] = useState(false);
@@ -213,12 +214,16 @@ export const ReviewToolbar = ({
         <button type="button" tabIndex={-1} onClick={() => {
           if (menu.current) closeMore(menu.current);
           onTogglePins();
-        }}>{pins ? "Hide pins" : "Show pins"}</button>
+        }}>
+          {pins ? <PinOff size={16} aria-hidden="true" /> : <Pin size={16} aria-hidden="true" />}
+          {pins ? "Hide pins" : "Show pins"}
+        </button>
         {hasDrafts && (
           <button type="button" tabIndex={-1} disabled={!canComment} onClick={() => {
             if (menu.current) closeMore(menu.current, false);
             onViewJson();
           }}>
+            <Code size={16} aria-hidden="true" />
             View JSON
           </button>
         )}
@@ -229,9 +234,23 @@ export const ReviewToolbar = ({
           aria-keyshortcuts={toolbarShortcut}
           onClick={onHide}
         >
+          <EyeOff size={16} aria-hidden="true" />
           Hide toolbar
           <kbd aria-hidden="true">{toolbarShortcutLabel}</kbd>
         </button>
+        <hr />
+        <a
+          href={dashboardUrl}
+          target="_blank"
+          rel="noopener"
+          tabIndex={-1}
+          onClick={() => {
+            if (menu.current) closeMore(menu.current);
+          }}
+        >
+          Open dashboard
+          <ArrowUpRight size={16} aria-hidden="true" />
+        </a>
       </div>
     </>
   );

@@ -13,6 +13,19 @@ const projects: Record<string, ProjectEntry> = {
     previewHost: /^(?:deploy-preview-\d+|[a-z0-9-]+-cms-[a-z0-9-]+)--mangomint-www\.netlify\.app$/,
     ticketUrl: (key) => `https://linear.app/mangomint/issue/${key}`,
   },
+  "mangomint/mt-grove": {
+    previewHost: /^(?:mt-grove|mt-grove-git-(?!(?:main|master)-mangomint\.)[a-z0-9-]+-mangomint)\.vercel\.app$/,
+  },
+  "mangomint/mt-highlights": {
+    previewHost: /^(?!(?:main|master|(?:agent-)?[a-f0-9]{24})--)[a-z0-9-]+--mt-highlights\.netlify\.app$/,
+  },
+  "mangomint/mt-mira-astro": {
+    previewHost: /^mt-mira-astro-git-(?!(?:main|master)-mangomint\.)[a-z0-9-]+-mangomint\.vercel\.app$/,
+  },
+  "mangomint/mt-app": {
+    // Beta deployments and Mangomint-in-a-Box app environments.
+    previewHost: /^(?:beta[2-6]?-app\.mangomint\.com|app\.(?:pr-[a-z]+-[a-z]+-[a-z]+|[a-f0-9]{6}-[a-z0-9-]+)\.mangomint\.dev)$/,
+  },
 };
 
 const entry = (project: string) => (Object.hasOwn(projects, project) ? projects[project] : undefined);

@@ -2,7 +2,7 @@ import { after } from "next/server";
 import Link from "next/link";
 import type { Viewport } from "next";
 import { notFound, redirect } from "next/navigation";
-import { ChevronRight, ArrowUpRight, LogOut } from "lucide-react";
+import { ArrowUpRight, LogOut } from "lucide-react";
 import { endSession, sessionUser } from "@/server/auth";
 import {
   listProjects,
@@ -14,6 +14,7 @@ import {
   type Round,
 } from "@/server/dashboard";
 import { ticketUrl } from "@/server/projects";
+import { roundViewDestination } from "@/server/round-view";
 import { captureLabel } from "@/widget/capture";
 import { priorityNames, targetLabel } from "@/widget/model";
 import {
@@ -28,8 +29,8 @@ import {
   sessionLabel,
   sessionTitle,
   splitComment,
-  type Session,
 } from "@/app/dashboard/format";
+import { ProjectSidebar } from "@/app/dashboard/components/ProjectSidebar";
 import { CheckOff } from "@/app/dashboard/components/CheckOff";
 import { RemoveItem } from "@/app/dashboard/components/RemoveItem";
 import { Handoff } from "@/app/dashboard/components/Handoff";
@@ -42,22 +43,7 @@ export const viewport: Viewport = { colorScheme: "dark" };
 
 type Props = {
   params: Promise<{ path?: string[] }>;
-  searchParams: Promise<{ round?: string }>;
-};
-
-const RoundDots = ({ group }: { group: Round[] }) => {
-  const waiting = group.find((r) => !r.handed);
-  return (
-  <span
-    className={s.roundDots}
-    role="img"
-    aria-label={plural(group.length, "round") + (waiting ? `, round ${waiting.number} to review` : ", all handed off")}
-  >
-    {[...group].reverse().map((r) => (
-      <i key={r.id} data-waiting={!r.handed} />
-    ))}
-  </span>
-  );
+  searchParams: Promise<{ round?: string | string[] }>;
 };
 
 const Byline = ({ round }: { round: Round }) => (
@@ -80,7 +66,11 @@ const Dashboard = async ({ params, searchParams }: Props) => {
   const group = rounds.filter((r) => r.session === session);
   if (session && !group.length) notFound();
   const selected = (await searchParams).round;
-  const active = group.find((r) => String(r.number) === selected) ?? group[0];
+  const exact = typeof selected === "string" && /^[0-9a-f]{64}$/.test(selected);
+  const active = exact
+    ? group.find((r) => r.id === selected)
+    : group.find((r) => String(r.number) === selected) ?? group[0];
+  if (exact && !active) notFound();
   const prs = pullRequests(group);
   const branch = group.find((r) => r.branch)?.branch;
   const ticket =
@@ -95,9 +85,6 @@ const Dashboard = async ({ params, searchParams }: Props) => {
     );
   const comments = active && (await roundComments(active.id));
   const done = comments ? comments.filter((item) => item.done).length : 0;
-  const home = active ? undefined : overview(projects, rounds);
-  const next = home?.next;
-  const nextComments = next && (await roundComments(next.shown.id));
   const shortName = (id: string) => id.split("/").at(-1);
   const initials = (user.name || user.email?.split("@")[0] || "QA")
     .split(/[.\s_-]+/)
@@ -105,31 +92,6 @@ const Dashboard = async ({ params, searchParams }: Props) => {
     .slice(0, 2)
     .join("")
     .toUpperCase();
-  const sessionTag = (r: Round) =>
-    ({ ticket: r.session, pr: "#" + r.session, branch: "Branch only", none: "" })[
-      sessionKind(r.session)
-    ];
-  const sessionRow = ({ rounds: group, latest, shown, waiting }: Session) => (
-    <Link key={latest.session} className={s.row} href={roundPath(shown, latest)}>
-      <span className={waiting ? s.dot : s.hollow} />
-      <span className={s.rowText}>
-        <strong className={s.rowTitle}>{sessionTitle(group)}</strong>
-        <span className={s.rowMeta}>
-          <RoundDots group={group} />
-          <span>
-            {[sessionTag(latest), waiting ? `Round ${shown.number}` : plural(group.length, "round")]
-              .filter(Boolean)
-              .join(" · ")}
-            {" · "}
-            <Byline round={shown} />
-          </span>
-        </span>
-      </span>
-      <span className={s.chevron}>
-        <ChevronRight />
-      </span>
-    </Link>
-  );
   return (
     <div className={s.dashboard}>
       <div className={s.bar}>
@@ -236,7 +198,9 @@ const Dashboard = async ({ params, searchParams }: Props) => {
                   number={active.number}
                   handed={active.handed}
                   count={active.count}
-                  priorities={comments.map((c) => c.priority)}
+                  priorities={(Object.keys(priorityNames) as (keyof typeof priorityNames)[]).filter(
+                    (priority) => comments.some((comment) => comment.priority === priority),
+                  )}
                   meta={
                     <>
                       {[
@@ -260,6 +224,16 @@ const Dashboard = async ({ params, searchParams }: Props) => {
                   <span className={s.muted}>
                     {[active.title, active.ref !== "none" && "#" + active.ref].filter(Boolean).join(" · ")}
                   </span>
+                  {roundViewDestination(active.project, active.preview) && (
+                    <a
+                      className={s.pageLink}
+                      href={`/dashboard/open-with-notes/${active.id}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Open with notes
+                    </a>
+                  )}
                   {!active.handed && <span className={s.pill}>To review</span>}
                   {done > 0 && (
                     <span className={s.muted}>
@@ -332,99 +306,7 @@ const Dashboard = async ({ params, searchParams }: Props) => {
             </div>
           </>
         ) : (
-          home && (
-            <>
-              <div className={s.summary}>
-                <h1 className={s.heading}>
-                  {home.toReview ? (
-                    <>
-                      <em>{plural(home.toReview, "round")}</em> to review
-                    </>
-                  ) : (
-                    "Nothing to review"
-                  )}
-                </h1>
-                {projects.length > 0 && (
-                  <p className={s.muted}>
-                    {[
-                      plural(projects.length, "project"),
-                      plural(home.sessions, "session"),
-                      plural(home.comments, "comment"),
-                    ].join(" · ")}
-                  </p>
-                )}
-              </div>
-              {next && nextComments && (
-                <article className={s.next}>
-                  <p className={s.nextLabel}>
-                    <span className={s.dot} />
-                    Newest round · {shortName(next.shown.project)}
-                  </p>
-                  <h2>
-                    <Link href={roundPath(next.shown, next.latest)}>{sessionTitle(next.rounds)}</Link>
-                  </h2>
-                  <p className={s.rowMeta}>
-                    <RoundDots group={next.rounds} />
-                    <span>
-                      {[sessionTag(next.latest), `Round ${next.shown.number}`, plural(next.shown.count, "comment")]
-                        .filter(Boolean)
-                        .join(" · ")}
-                      {" · "}
-                      <Byline round={next.shown} />
-                    </span>
-                  </p>
-                  {nextComments.length > 0 && (
-                    <>
-                      <ul className={s.mix}>
-                        {Object.entries(priorityNames).map(([priority, name]) => {
-                          const n = nextComments.filter((c) => c.priority === priority).length;
-                          return (
-                            n > 0 && (
-                              <li key={priority} className={`${s.tag} ${s.priority}`} data-priority={priority}>
-                                <i />
-                                {n} {name.toLowerCase()}
-                              </li>
-                            )
-                          );
-                        })}
-                      </ul>
-                      <blockquote>{splitComment(nextComments[0].comment).title}</blockquote>
-                    </>
-                  )}
-                  <span className={s.open}>
-                    Open round {next.shown.number}
-                    <ChevronRight />
-                  </span>
-                </article>
-              )}
-              <div className={s.cards}>
-                {home.projects.map((p) => (
-                  <section key={p.id} id={p.id} className={s.card}>
-                    <div className={s.cardHead}>
-                      <div className={s.cardName}>
-                        <h2>{shortName(p.id)}</h2>
-                        <span className={s.muted}>
-                          {plural(p.waiting.length + p.done.length, "session")} · {plural(p.comments, "comment")}
-                        </span>
-                      </div>
-                      {p.toReview > 0 && <span className={s.count}>{p.toReview} to review</span>}
-                      <RemoveItem target={{ kind: "project", project: p.id }} label={p.id} destination="/dashboard" />
-                    </div>
-                    {p.waiting.map(sessionRow)}
-                    {p.done.length > 0 && (
-                      <details className={s.done}>
-                        <summary className={s.row}>
-                          <ChevronRight />
-                          {p.done.length} handed off
-                        </summary>
-                        {p.done.map(sessionRow)}
-                      </details>
-                    )}
-                  </section>
-                ))}
-              </div>
-            </>
-          )
+          <ProjectSidebar projects={overview(projects, rounds)} />
         )}
       </main>
     </div>

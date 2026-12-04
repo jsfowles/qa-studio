@@ -10,7 +10,7 @@
     "knip": "knip",
     "test": "vitest run",
     "test:widget": "node scripts/check-widget.mjs",
-    "build:widget": "vite build --config vite.widget.config.ts && mkdir -p public && cp dist/embed/qa-studio.js public/qa-studio.js",
+    "build:widget": "vite build --config vite.widget.config.ts && vite build --config vite.widget.config.ts --mode round-view && mkdir -p public && cp dist/embed/qa-studio.js dist/embed/qa-round.js public/",
     "dev:dashboard": "npm run build:widget && next dev",
     "start": "next start"
   },
@@ -49,7 +49,8 @@
   },
   "knip": {
     "entry": [
-      "scripts/*.mjs"
+      "scripts/*.mjs",
+      "src/widget/round-embed.tsx"
     ],
     "project": [
       "src/**/*.{ts,tsx,scss}",

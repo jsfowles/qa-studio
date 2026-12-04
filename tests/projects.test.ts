@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { isProjectPreview, ticketUrl } from "@/server/projects";
+import { isProjectPreview, projectBrief, ticketUrl } from "@/server/projects";
 
 const mtWww = "mangomint/mt-www";
 
@@ -31,4 +31,47 @@ it("refuses other hosts, other deploys of the site and unknown projects", () => 
 it("links a ticket only for projects that have a tracker", () => {
   expect(ticketUrl(mtWww, "GROW-130")).toBe("https://linear.app/mangomint/issue/GROW-130");
   expect(ticketUrl("someone/else", "GROW-130")).toBeUndefined();
+});
+
+it("accepts only the exact live Grove origin for the Grove project", () => {
+  const live = "https://mt-grove.vercel.app";
+  const grove = "mangomint/mt-grove";
+  expect(isProjectPreview(grove, live)).toBe(true);
+  expect(isProjectPreview(grove, "http://mt-grove.vercel.app")).toBe(false);
+  expect(isProjectPreview(grove, live + ":8443")).toBe(false);
+  expect(isProjectPreview(grove, live + ".example")).toBe(false);
+  expect(isProjectPreview(mtWww, live)).toBe(false);
+});
+
+it.each([
+  ["mt-grove", "mt-grove-git-jakef-qa-studio-mangomint.vercel.app"],
+  ["mt-highlights", "deploy-preview-16--mt-highlights.netlify.app"],
+  ["mt-highlights", "feature-recap--mt-highlights.netlify.app"],
+  ["mt-mira-astro", "mt-mira-astro-git-adam-blog-mangomint.vercel.app"],
+  ["mt-app", "beta-app.mangomint.com"],
+  ["mt-app", "beta6-app.mangomint.com"],
+  ["mt-app", "app.pr-emerald-fan-iguana.mangomint.dev"],
+  ["mt-app", "app.123abc-feature-test.mangomint.dev"],
+])("accepts %s preview host %s", (repo, host) => {
+  expect(isProjectPreview("mangomint/" + repo, "https://" + host)).toBe(true);
+});
+
+it.each([
+  ["mt-grove", "mt-grove-git-main-mangomint.vercel.app"],
+  ["mt-grove", "mt-grove-ahs5rr9ti-mangomint.vercel.app"],
+  ["mt-highlights", "mt-highlights.netlify.app"],
+  ["mt-highlights", "highlights.mangomint.com"],
+  ["mt-highlights", "main--mt-highlights.netlify.app"],
+  ["mt-highlights", "6b08ee1f4b5ae7454f730a58--mt-highlights.netlify.app"],
+  ["mt-highlights", "agent-6b08ee1f4b5ae7454f730a58--mt-highlights.netlify.app"],
+  ["mt-mira-astro", "mt-mira-astro-git-main-mangomint.vercel.app"],
+  ["mt-mira-astro", "mt-grove-git-jakef-qa-studio-mangomint.vercel.app"],
+  ["mt-app", "app.mangomint.com"],
+  ["mt-app", "booking.pr-emerald-fan-iguana.mangomint.dev"],
+])("refuses %s host %s", (repo, host) => {
+  expect(isProjectPreview("mangomint/" + repo, "https://" + host)).toBe(false);
+});
+
+it("provides Highlights repo context in the handoff brief", () => {
+  expect(projectBrief("mangomint/mt-highlights")).toContain("src/pages/[id].astro");
 });

@@ -35,6 +35,14 @@
     "Checks: `npm run build`.",
     "Repo guidance: `CLAUDE.md` at the root. Open it yourself if your tool did not load it. Read \"Conventions\" and \"Figma\"."
   ],
+  "mangomint/mt-highlights": [
+    "Stack: Astro, SCSS, and GSAP with ScrollTrigger and ScrollSmoother.",
+    "Find the source: The landing page is src/pages/index.astro, the directory is src/pages/directory.astro, and individual recaps use src/pages/[id].astro and sections in src/components/. Search by the captured selector or visible copy. Recap names, stats, and some copy come from per-recap JSON in netlify/functions/.",
+    "Breakpoints: 640, 768, 1024, and 1280. Use the captured viewport dimensions to reproduce issues, especially on short or landscape screens.",
+    "Styles: src/styles/global.scss for global styles, src/styles/_variables.scss for variables, and the section partials imported by src/styles/_index.scss for recaps.",
+    "Patterns: Recap scroll effects are set up in src/utils/pageInit.ts. Test the affected section by scrolling through it and use sample data when reproducing data-specific issues.",
+    "Checks: npm run build."
+  ],
   "mangomint/salon-jobs": [
     "Stack: Next.js app router, Tailwind, shadcn, Drizzle, Supabase.",
     "Find the source: Captured classes are Tailwind utilities and do not name a file. Find the subject by its visible text and the page path. Routes are folders under `src/app/`. Components are in `src/components/`. Text such as job posts and business names comes from the database. If the captured text is nowhere in `src`, it is data, so treat it like CMS content.",

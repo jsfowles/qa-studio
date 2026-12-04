@@ -9,6 +9,7 @@ next-env.d.ts
 .env.local
 .env.*.local
 /public/qa-studio.js
+/public/qa-round.js
 *.tsbuildinfo
 .neon
 .vercel

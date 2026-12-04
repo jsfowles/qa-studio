@@ -16,7 +16,8 @@ export const resolveDashboardPath = (segments: string[], projects: { id: string 
   if (split < 0 || !projects.some(({ id }) => id === project)) return null;
   return { project, session: path.slice(split + 1) };
 };
-export const sessionKind = (key: string) =>
+type SessionKind = "none" | "pr" | "ticket" | "branch";
+export const sessionKind = (key: string): SessionKind =>
   key === "none"
     ? "none"
     : /^\d+$/.test(key)
@@ -30,46 +31,56 @@ export const sessionLabel = (r: Round) =>
   ];
 export const branchPullsUrl = (project: string, branch: string) =>
   `https://github.com/${project}/pulls?q=${encodeURIComponent(`is:pr head:${branch}`)}`;
+const sessionPath = ({ project, session }: Pick<Round, "project" | "session">) =>
+  `${projectPath(project)}/${encodeURIComponent(session)}`;
 export const roundPath = (round: Round, latest: Round) =>
-  `${projectPath(round.project)}/${round.session}${round.id === latest.id ? "" : `?round=${round.number}`}`;
+  `${sessionPath(round)}${round.id === latest.id ? "" : `?round=${round.number}`}`;
+export const exactRoundPath = (round: Pick<Round, "project" | "session" | "id">) =>
+  `${sessionPath(round)}?round=${encodeURIComponent(round.id)}`;
 // Rounds arrive newest first, so the first pull request title found is the latest.
 export const sessionTitle = (group: Round[]) =>
   group.find((r) => r.pr_title)?.pr_title ?? sessionLabel(group[0]);
 export const pullRequests = (group: Round[]) =>
   [...new Map(group.filter((r) => r.ref !== "none").map((r) => [r.ref, r])).values()].reverse();
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-/** One session's rounds, newest first. `shown` is the round its row opens: the newest one waiting, or the latest. */
-export type Session = { rounds: Round[]; latest: Round; shown: Round; waiting: boolean };
-/** Everything the projects home shows, from rounds listed newest first. `next` is the session holding the newest waiting round. */
-export const overview = (projects: { id: string }[], rounds: Round[]) => {
-  const groups = new Map<string, Round[]>();
-  for (const r of rounds) {
-    const key = r.project + "\n" + r.session;
-    groups.set(key, [...(groups.get(key) ?? []), r]);
-  }
-  const sessions = [...groups.values()].map((group): Session => {
-    const pending = group.find((r) => !r.handed);
-    return { rounds: group, latest: group[0], shown: pending ?? group[0], waiting: !!pending };
-  });
-  const totals = (rows: Round[]) => ({
-    toReview: rows.filter((r) => !r.handed).length,
-    comments: rows.reduce((total, r) => total + r.count, 0),
-  });
-  const newest = rounds.find((r) => !r.handed);
+const sidebarRound = (round: Round) => {
+  const kind = sessionKind(round.session);
+  const hasPull = round.ref !== "none";
+  const title = round.pr_title || sessionLabel(round);
+  const source = hasPull ? "#" + round.ref : kind === "branch" ? "Branch only" : "";
+  const icon: SessionKind | "handed" = round.handed ? "handed"
+    : round.reviewer === "Imported" ? "none"
+    : hasPull ? "pr"
+    : kind;
   return {
-    ...totals(rounds),
-    sessions: sessions.length,
-    next: sessions.find((s) => s.shown === newest),
-    projects: projects.map(({ id }) => {
-      const own = sessions.filter((s) => s.latest.project === id);
-      return {
-        id,
-        ...totals(rounds.filter((r) => r.project === id)),
-        waiting: own.filter((s) => s.waiting),
-        done: own.filter((s) => !s.waiting),
-      };
-    }),
-  };
+    href: exactRoundPath(round),
+    title,
+    byline: [source !== title && source, `Round ${round.number}`, round.reviewer?.split(/[ @]/)[0]].filter(Boolean).join(" · "),
+    created: round.created,
+    icon,
+    green: hasPull || round.handed,
+    count: round.count,
+    priorities: round.priorities,
+  } as const;
+};
+/** Rounds arrive newest first. The first round of each project determines its sidebar position. */
+export const overview = (projects: { id: string }[], rounds: Round[]) => {
+  const byProject = new Map<string, Round[]>();
+  for (const round of rounds) {
+    const own = byProject.get(round.project);
+    if (own) own.push(round);
+    else byProject.set(round.project, [round]);
+  }
+  for (const { id } of projects) {
+    if (!byProject.has(id)) byProject.set(id, []);
+  }
+  return Array.from(byProject, ([id, own]) => ({
+    id,
+    sessions: new Set(own.map((round) => round.session)).size,
+    comments: own.reduce((n, round) => n + round.count, 0),
+    waiting: own.filter((round) => !round.handed).map(sidebarRound),
+    done: own.filter((round) => round.handed).map(sidebarRound),
+  }));
 };
 export const splitComment = (text: string) => {
   const first =

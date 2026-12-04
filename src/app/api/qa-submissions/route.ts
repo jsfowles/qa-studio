@@ -1,5 +1,7 @@
+import { after } from "next/server";
 import { previewRequest, verifyGrant } from "@/server/preview-access";
 import { receiveRound } from "@/server/round-intake";
+import { notifyRoundSubmitted } from "@/server/round-notifications";
 import { roundRequestLimit } from "@/widget/model";
 
 const refused = () => Response.json({ error: "This preview isn’t connected to that project." }, { status: 403 });
@@ -26,11 +28,20 @@ export const POST = async (request: Request) => {
   } catch {
     return from.reply(400, { error: "The QA export is invalid JSON." });
   }
-  try {
-    const receipt = await receiveRound(payload, from, reviewer);
-    if (!receipt) return from.reply(400, { error: "The feedback doesn’t match this preview." });
-    return from.reply(receipt.status === "created" ? 201 : 200, { id: receipt.id, comments: receipt.comments });
-  } catch {
+  const byComment = new URL(request.url).searchParams.get("receipts") === "by-comment";
+  const receipt = await receiveRound(payload, { ...from, byComment }, reviewer).catch(() => undefined);
+  if (receipt === undefined) {
     return from.reply(503, { error: "QA Studio couldn’t save the round. Your drafts are kept." });
   }
+  if (!receipt) return from.reply(400, { error: "The feedback doesn’t match this preview." });
+  if (receipt.status === "created") {
+    try {
+      after(() => notifyRoundSubmitted(receipt));
+    } catch {
+      console.warn("QA Studio could not schedule Slack delivery", { round: receipt.id });
+    }
+  }
+  const { id, comments, rounds } = receipt;
+  return from.reply(receipt.status === "created" ? 201 : 200,
+    rounds ? { id, comments: Object.keys(rounds).length, rounds } : { id, comments });
 };

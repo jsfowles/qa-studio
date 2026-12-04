@@ -40,6 +40,7 @@ import { cancelReturnsToEditor, reviewFlow, startFlow, type Tray } from "@/widge
 export type WidgetConfig = {
   /** Set when the script tag names a project. Without it the widget only copies JSON. */
   connection?: ProjectConnection;
+  dashboardUrl: string;
   brand?: { name?: string; logo?: string; accent?: string };
   breakpoints: Project["breakpoints"];
   host: HTMLElement;
@@ -421,13 +422,23 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
           throw new Error("These comments aren’t saved in this browser, so leaving to sign in would lose them. Copy JSON to keep them.");
         }
       };
-      if ((await cfg.connection.send(batch, keepUnsavedComments)) === "sent") {
-        setSubmittedCount(batch.annotations.length);
+      const result = await cfg.connection.send(batch, keepUnsavedComments);
+      if (result !== "left") {
+        const { completed, retryableImages, unconfirmedImages } = result;
         try {
-          drafts.finishRound(batch.annotations);
+          if (completed.length) drafts.finishRound(completed);
+          const unconfirmed = unconfirmedImages ? `QA Studio couldn’t confirm ${unconfirmedImages} ${unconfirmedImages === 1 ? "image" : "images"}.` : "";
+          if (retryableImages) {
+            const failed = retryableImages === 1 ? "1 image" : `${retryableImages} images`;
+            setError([`The comments were sent, but ${failed} didn’t upload. Submit again to retry.`, unconfirmed].filter(Boolean).join(" "));
+            return;
+          }
+          if (unconfirmed) setError(unconfirmed);
         } catch {
           setError("QA was submitted, but local drafts could not be cleared. Check them before submitting again.");
         }
+        if (retryableImages) return;
+        setSubmittedCount(completed.length);
         focusPanel("#qa-round-receipt");
       }
     } catch (error) {
@@ -519,6 +530,7 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
         <aside aria-label={name}>
           <ReviewToolbar
             name={name}
+            dashboardUrl={cfg.dashboardUrl}
             interacting={picking || mode === "draw"}
             editing={mode === "edit"}
             onCancel={endInteraction}

@@ -30,6 +30,17 @@ Set the same variable names in Vercel for the hosted dashboard. The dashboard
 checks the session on the server. The Vercel build produces a public
 `/qa-studio.js` on the existing production domain.
 
+## Slack notifications
+
+To send new round notifications to private `#qa-studio` in the Mangomint workspace:
+
+1. Open [Slack apps](https://api.slack.com/apps) as a member of the channel. Create or open the QA Studio app in the Mangomint workspace.
+2. Under **Incoming Webhooks**, turn on **Activate Incoming Webhooks**. Select **Add New Webhook to Workspace**, choose private `#qa-studio`, and authorize it. If the workspace requires app approval, request it through Slack.
+3. In the QA Studio Vercel project's **Environment Variables**, add `QA_SLACK_WEBHOOK_URL` as a **Secret** for **Production** only. Paste the URL from Slack directly into Vercel.
+4. Add `QA_DASHBOARD_ORIGIN` as a **Config** variable for **Production** with the value `https://qa-studio-fawn.vercel.app`. Deploy the code and settings together.
+
+Each newly saved round gets one delivery attempt after submission. The post includes the project, round number, comment count, and a dashboard link that requires sign-in. If you sign in from the link, reopen it in Slack to go straight to the round. The round stays saved if Slack cannot be reached. Delivery is disabled when `QA_SLACK_WEBHOOK_URL` is empty.
+
 ## Agent check-offs
 
 A coding agent can read a round and mark comments done through an MCP server at `/api/mcp`. It has two tools: `get_round` returns the round and the state of each comment, and `check_off_comments` marks done the comments whose fix the agent saw pass on a preview. Each check-off saves the page tested, the viewport and what the agent observed. Comments the agent leaves out stay open, and a reviewer can reopen a done comment from the dashboard.

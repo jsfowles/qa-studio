@@ -19,6 +19,7 @@ export type Round = {
   reviewer: string | null;
   title: string;
   count: number;
+  priorities: Record<Annotation["priority"], number>;
   pr_title: string | null;
   merged: string | null;
 };
@@ -27,9 +28,16 @@ export const listProjects = () =>
 export const listRounds = (project?: string) => database()<Round[]>`
   SELECT r.id,r.number,r.project,r.ref,r.session,r.export->'project'->>'branch' AS branch,r.export->'project'->>'previewUrl' AS preview,r.created_at::text AS created,r.handed_at IS NOT NULL AS handed,
     coalesce(r.reviewer_name,r.reviewer_email) AS reviewer,r.export->'batch'->>'title' AS title,
-    (SELECT count(*)::int FROM qa_comments c WHERE c.round_id=r.id) AS count,
+    c.count,c.priorities,
     p.title AS pr_title,p.merged_at::text AS merged
     FROM qa_rounds r JOIN qa_reviews p USING(project,ref)
+    CROSS JOIN LATERAL (
+      SELECT count(*)::int AS count, jsonb_build_object(
+        'high', count(*) FILTER (WHERE annotation->>'priority'='high'),
+        'medium', count(*) FILTER (WHERE annotation->>'priority'='medium'),
+        'low', count(*) FILTER (WHERE annotation->>'priority'='low')
+      ) AS priorities FROM qa_comments WHERE round_id=r.id
+    ) c
     WHERE (${project ?? null}::text IS NULL OR r.project=${
   project ?? null
 }) ORDER BY r.created_at DESC,r.number DESC`;
@@ -60,7 +68,7 @@ const tidy = <T extends { project: object; batch: object }>(file: T) =>
 export type ScreenshotInfo = { type: string; bytes: number };
 const loadRound = async <S>(id: string, images: boolean, shot: (type: string, image: Buffer | number) => S) => {
   const db = database();
-  const [row] = await db`SELECT export, project, ref, session, number FROM qa_rounds WHERE id=${id}`;
+  const [row] = await db`SELECT export - 'retryRoot' AS export, project, ref, session, number FROM qa_rounds WHERE id=${id}`;
   if (!row) return null;
   const items = await db`SELECT c.annotation, s.content_type,
     ${images ? db`s.image` : db`octet_length(s.image)`} AS image
@@ -123,11 +131,20 @@ export const githubDetails = async (project: string, ref: string) => {
   return pr && { title: pr.title, merged: pr.merged };
 };
 // The newest pull request opened from a branch, for rounds sent without a PR number.
-export const pullForBranch = async (project: string, branch: string) => {
+export const pullForBranch = async (project: string, branch: string, state: "open" | "all" = "all") => {
   if (!process.env.QA_GITHUB_TOKEN || !isRepository(project)) return null;
   const head = encodeURIComponent(`${project.split("/")[0]}:${branch}`);
-  const pulls = await github(`${project}/pulls?state=all&per_page=1&head=${head}`);
-  return Array.isArray(pulls) ? pullDetails(pulls[0] ?? null) : null;
+  const pulls = await github(`${project}/pulls?state=${state}&per_page=1&head=${head}`);
+  const pull = Array.isArray(pulls) ? pulls[0] : null;
+  const details = pullDetails(pull);
+  return details ? { ...details, open: pull.state === "open" } : null;
+};
+export const pullForCommit = async (project: string, commit: string) => {
+  if (!process.env.QA_GITHUB_TOKEN || !isRepository(project) || !/^[0-9a-f]{7,40}$/.test(commit)) return null;
+  const pulls = await github(`${project}/commits/${commit}/pulls?per_page=2`);
+  if (!Array.isArray(pulls) || pulls.length !== 1) return null;
+  const [pull] = pulls;
+  return pull?.state === "open" || pull?.merged_at ? pullDetails(pull) : null;
 };
 export const refreshReview = async (project: string, ref: string) => {
   const pr = await githubDetails(project, ref);
@@ -139,10 +156,13 @@ export const linkBranch = async (project: string, session: string, branch: strin
   const pr = await pullForBranch(project, branch);
   if (!pr) return;
   await database().begin(async (tx) => {
+    // A recycled branch can still point to an older, closed PR. Only legacy rounds without a commit can use that match.
+    const rounds = await tx`SELECT id FROM qa_rounds WHERE project=${project} AND session=${session} AND ref='none'
+      AND export->'project'->>'branch'=${branch} AND (${pr.open} OR export->'project'->>'commit' IS NULL) FOR UPDATE`;
+    if (!rounds.length) return;
     await tx`INSERT INTO qa_reviews(project,ref,title,merged_at) VALUES (${project},${pr.ref},${pr.title},${pr.merged})
       ON CONFLICT(project,ref) DO UPDATE SET title=excluded.title,merged_at=excluded.merged_at`;
-    await tx`UPDATE qa_rounds SET ref=${pr.ref} WHERE project=${project} AND session=${session} AND ref='none'
-      AND export->'project'->>'branch'=${branch}`;
+    await tx`UPDATE qa_rounds SET ref=${pr.ref} WHERE id IN ${tx(rounds.map((round) => round.id))}`;
     await tx`DELETE FROM qa_reviews p WHERE p.project=${project} AND p.ref='none'
       AND NOT EXISTS (SELECT 1 FROM qa_rounds r WHERE r.project=p.project AND r.ref=p.ref)`;
   });

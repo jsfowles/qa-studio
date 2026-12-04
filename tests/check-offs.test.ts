@@ -11,7 +11,7 @@ import { startTestDatabase } from "./support/postgres";
 
 const token = "agent-token-0123456789abcdef0123456789";
 const project = "mangomint/mt-www";
-const noPulls = { forBranch: async () => null, details: async () => null };
+const noPulls = { forCommit: async () => null, forBranch: async () => null, details: async () => null };
 
 const send = (body: unknown, bearer: string | null = token) =>
   POST(

@@ -115,164 +115,6 @@
     font-style: normal;
   }
 }
-// The newest waiting round. Its title link covers the whole card.
-.next {
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  column-gap: 24px;
-  margin-bottom: 20px;
-  padding: 28px 28px 28px 32px;
-  border: 1px solid color-mix(in srgb, var(--qa-select) 22%, transparent);
-  border-radius: 32px;
-  background: radial-gradient(
-      640px 280px at 0% 0%,
-      color-mix(in srgb, var(--qa-select-fill) 55%, transparent),
-      transparent 70%
-    ),
-    radial-gradient(420px 240px at 100% 100%, color-mix(in srgb, var(--qa-select) 10%, transparent), transparent 70%),
-    color-mix(in srgb, var(--qa-surface) 85%, transparent);
-  box-shadow: var(--qa-shadow);
-
-  > * {
-    grid-column: 1;
-    margin: 0;
-  }
-  h2 {
-    margin: 12px 0 4px;
-    font-size: 28px;
-    line-height: 36px;
-    font-weight: 600;
-    letter-spacing: -0.02em;
-    overflow-wrap: anywhere;
-  }
-  h2 a {
-    color: inherit;
-    text-decoration: none;
-
-    &::after {
-      content: "";
-      position: absolute;
-      inset: 0;
-      border-radius: 32px;
-    }
-    &:focus-visible {
-      outline: none;
-    }
-    &:focus-visible::after {
-      outline: 2px solid var(--qa-select);
-      outline-offset: 2px;
-    }
-  }
-  blockquote {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    overflow: hidden;
-    margin-top: 16px;
-    padding-left: 12px;
-    border-left: 2px solid var(--qa-select);
-  }
-  &:hover .open {
-    background: color-mix(in srgb, var(--qa-select) 85%, white);
-  }
-}
-.nextLabel {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  color: var(--qa-on-select-muted);
-}
-.mix {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 16px;
-  padding: 0;
-  list-style: none;
-
-  li {
-    @include tokens.priority;
-    color: var(--qa-ink);
-  }
-}
-.open {
-  grid-column: 2;
-  grid-row: 1 / span 5;
-  align-self: end;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 0 20px;
-  border-radius: 999px;
-  background: var(--qa-select);
-  box-shadow: var(--qa-shadow-primary);
-  color: var(--qa-page);
-  font-weight: 600;
-  white-space: nowrap;
-}
-.cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr));
-  align-items: start;
-  gap: 20px;
-}
-.card {
-  scroll-margin-top: 96px;
-  padding: 8px;
-  border: 1px solid var(--qa-rim);
-  background: var(--qa-surface);
-  border-radius: 32px;
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--qa-shadow-ink) 5%, transparent),
-    0 20px 48px -20px color-mix(in srgb, var(--qa-shadow-ink) 25%, transparent);
-}
-.cardHead {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 52px;
-  padding: 0 4px 0 20px;
-}
-.cardName {
-  flex: 1;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 12px;
-  min-width: 0;
-
-  h2 {
-    margin: 0;
-    font-size: 18px;
-    line-height: 24px;
-    font-weight: 600;
-    letter-spacing: -0.01em;
-  }
-}
-.count {
-  flex: none;
-  padding: 6px 14px;
-  border-radius: 999px;
-  background: var(--qa-select-fill);
-  box-shadow: inset 0 1px 0
-      color-mix(in srgb, var(--qa-surface) 18%, transparent),
-    0 10px 20px -10px color-mix(in srgb, var(--qa-select-fill) 60%, transparent);
-  color: var(--qa-on-select);
-  font-weight: 600;
-}
-.row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 52px;
-  box-sizing: border-box;
-  margin-top: 4px;
-  padding: 8px 8px 8px 20px;
-  border-radius: 24px;
-  color: var(--qa-ink);
-  text-decoration: none;
-}
 .dot {
   flex: none;
   width: 10px;
@@ -281,28 +123,8 @@
   background: var(--qa-select);
   box-shadow: 0 0 0 4px var(--qa-fill);
 }
-.rowText {
-  flex: 1;
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-  margin-left: 4px;
-  overflow-wrap: anywhere;
-}
-.rowTitle {
-  font-weight: 600;
-}
 .muted {
   color: var(--qa-muted);
-}
-.chevron {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 36px;
-  height: 36px;
-  border-radius: 999px;
-  background: var(--qa-tile);
 }
 .crumbs {
   display: flex;
@@ -336,46 +158,6 @@
   line-height: 40px;
   font-weight: 600;
   letter-spacing: -0.025em;
-}
-.rowMeta {
-  display: flex;
-  align-items: start;
-  gap: 8px;
-  color: var(--qa-muted);
-}
-// As tall as one line of text, so the dots stay beside the first line when the text wraps.
-.roundDots {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 20px;
-  i {
-    width: 8px;
-    height: 8px;
-    border-radius: 999px;
-    background: var(--qa-status-outline);
-  }
-  i[data-waiting="true"] {
-    background: var(--qa-select);
-  }
-}
-.done {
-  margin-top: 8px;
-  border-top: 1px solid var(--qa-divider);
-}
-.done summary {
-  color: var(--qa-muted);
-  cursor: pointer;
-  &::-webkit-details-marker {
-    display: none;
-  }
-  svg {
-    margin-left: -3px;
-  }
-}
-.done[open] summary svg {
-  rotate: 90deg;
 }
 .pill {
   white-space: nowrap;
@@ -640,9 +422,6 @@
 .pageLink:hover {
   background: var(--qa-fill);
 }
-.row:hover {
-  background-color: var(--qa-tile);
-}
 @media (max-width: 900px) {
   .columns {
     grid-template-columns: minmax(0, 1fr);
@@ -661,15 +440,7 @@
     flex: none;
     border-radius: 999px;
   }
-  .next {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .open {
-    grid-column: 1;
-    grid-row: auto;
-    justify-self: start;
-    margin-top: 20px;
-  }
+
 }
 @media (max-width: 480px) {
   .roundText small {
@@ -678,14 +449,6 @@
   .heading {
     font-size: 32px;
     line-height: 40px;
-  }
-  .next {
-    padding: 24px;
-
-    h2 {
-      font-size: 24px;
-      line-height: 32px;
-    }
   }
   .intro h1,
   .copy,

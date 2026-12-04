@@ -23,8 +23,7 @@
     }
   }
 }
-.qaRail button,
-.qaMore > button {
+.qaRail button {
   min-width: var(--qa-control-lg);
   min-height: var(--qa-control-lg);
 }
@@ -65,12 +64,10 @@
   margin: 0;
   padding: var(--qa-space-xs);
   color: inherit;
-  background: var(--qa-glass);
+  background: var(--qa-surface);
   border: var(--qa-border) solid var(--qa-edge);
   border-radius: var(--qa-radius);
   box-shadow: var(--qa-shadow);
-  -webkit-backdrop-filter: var(--qa-blur);
-  backdrop-filter: var(--qa-blur);
   pointer-events: auto;
   /* Menus fade in and out of the top layer; with motion allowed they also settle by a few pixels. */
   opacity: 0;
@@ -97,15 +94,45 @@
     }
   }
 }
-.qaMore > button {
+.qaMore > :is(button, a) {
+  display: flex;
+  align-items: center;
   justify-content: flex-start;
+  gap: var(--qa-space-sm);
   width: 100%;
-  border-color: transparent;
-  border-radius: var(--qa-radius-sm);
-  font-weight: 400;
+  min-height: var(--qa-control);
+  padding: var(--qa-space-xs) var(--qa-space-sm);
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: none;
+
+  @media (hover: hover) {
+    &:hover:not(:disabled) {
+      background: var(--qa-tile);
+    }
+  }
+
+  &:focus-visible {
+    background: var(--qa-tile);
+    outline: var(--qa-ring) solid var(--qa-select);
+    outline-offset: calc(-1 * var(--qa-ring));
+  }
+
+  > svg {
+    color: var(--qa-muted);
+  }
 }
-.qaMore kbd {
+.qaMore kbd,
+.qaMore > a > svg {
   margin-inline-start: auto;
+}
+.qaMore > hr {
+  margin: var(--qa-space-xs) var(--qa-space-sm);
+  border: 0;
+  border-block-start: var(--qa-border) solid var(--qa-divider);
 }
 @media (max-width: 360px) {
   .qaRail {

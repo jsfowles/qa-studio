@@ -10,13 +10,22 @@ export type ProjectConnection = {
    * "left" means the page is on its way to sign-in and will come back.
    * `beforeLeaving` runs just before that, and throws to keep the reviewer on the page.
    */
-  send(round: { file: object; annotations: Annotation[] }, beforeLeaving: () => void): Promise<"sent" | "left">;
+  send(round: { file: object; annotations: Annotation[] }, beforeLeaving: () => void): Promise<{ completed: Annotation[]; retryableImages: number; unconfirmedImages: number } | "left">;
   /** Reported once, on the page load that comes back from the sign-in a send started. */
   returnedFromSignIn(): Promise<"signed-in" | "failed" | null>;
 };
 
 const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes))
   .replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+
+const digest = async (text: string) =>
+  base64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))));
+
+export const previewChallenge = async () => {
+  const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
+  const challenge = await digest(verifier);
+  return { verifier, challenge };
+};
 
 /** The link between a preview page and its project in QA Studio. */
 export const connectProject = (studio: string, project: ProjectConnection["project"]): ProjectConnection => {
@@ -28,6 +37,21 @@ export const connectProject = (studio: string, project: ProjectConnection["proje
   const access = endpoint("/api/qa-submissions/access");
   const key = `qa-studio:access:${studio}:${project.id}`;
   const pendingKey = key + ":return";
+  const imageKey = key + ":unconfirmed";
+  let imageProgress: Record<string, string> | undefined;
+  const readProgress = (): Record<string, string> => {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(imageKey) || "null");
+      if (!saved?.round) return saved?.progress ?? {};
+      // Older widgets stored one round per retry.
+      const progress: Record<string, string> = {};
+      for (const comment of saved.ids) progress[saved.round + "/" + comment] = "404";
+      for (const [comment, hash] of Object.entries<string>(saved.confirmed ?? {})) {
+        progress[saved.round + "/" + comment] = hash;
+      }
+      return progress;
+    } catch { return {}; }
+  };
   const notConnected = () => new Error(`This preview isn’t connected to ${project.id}. Copy JSON instead.`);
   let grant: Grant | null = null;
   let signInResult: "signed-in" | "failed" | null = null;
@@ -76,8 +100,7 @@ export const connectProject = (studio: string, project: ProjectConnection["proje
   })().catch(() => {});
 
   const signIn = async () => {
-    const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
-    const challenge = base64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
+    const { verifier, challenge } = await previewChallenge();
     const target = new URL(location.href);
     target.hash = "";
     const login = new URL("/widget/sign-in", studio);
@@ -89,10 +112,9 @@ export const connectProject = (studio: string, project: ProjectConnection["proje
   const sendImage = async (round: string, item: Annotation, token: string) => {
     const [header, data] = item.screenshot!.split(",");
     const image = endpoint(`/api/qa-submissions/${round}/images/${item.id}`);
-    const response = await fetch(image, { method: "PUT", credentials: "omit",
+    return fetch(image, { method: "PUT", credentials: "omit",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": header.slice(5, header.indexOf(";")) },
       body: Uint8Array.from(atob(data), (char) => char.charCodeAt(0)), signal: AbortSignal.timeout(30000) }).catch(() => null);
-    return Boolean(response?.ok);
   };
 
   return {
@@ -122,7 +144,9 @@ export const connectProject = (studio: string, project: ProjectConnection["proje
         return "left";
       }
       const { token } = grant;
-      const response = await fetch(endpoint("/api/qa-submissions"), { method: "POST", credentials: "omit",
+      const submissions = endpoint("/api/qa-submissions");
+      submissions.searchParams.set("receipts", "by-comment");
+      const response = await fetch(submissions, { method: "POST", credentials: "omit",
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body, signal: AbortSignal.timeout(20000) });
       if (response.status === 401) {
         forget();
@@ -134,15 +158,52 @@ export const connectProject = (studio: string, project: ProjectConnection["proje
       if (response.status === 403) throw notConnected();
       if (!response.ok) throw new Error((await response.json().catch(() => null))?.error || "Couldn’t submit QA. Your drafts are kept.");
 
-      const { id } = await response.json() as { id: string };
-      let missing = 0;
+      const { id, rounds } = await response.json() as { id: string; rounds?: Record<string, string> };
+      const previous = imageProgress ?? readProgress();
+      const progress: Record<string, string> = {};
+      const uploaded = new Map<string, string>();
+      const pending = new Set<string>();
+      const unconfirmed: string[] = [];
+      let retryableImages = 0;
       for (const item of annotations) {
-        if (item.screenshot && !(await sendImage(id, item, token)) && !(await sendImage(id, item, token))) missing += 1;
+        if (!item.screenshot) continue;
+        const owner = rounds?.[item.id] ?? id;
+        const target = owner + "/" + item.id;
+        const last = previous[target];
+        if (last === "404") {
+          progress[target] = last;
+          unconfirmed.push(owner);
+          continue;
+        }
+        if (last && last === await digest(item.screenshot)) {
+          progress[target] = last;
+          continue;
+        }
+        let upload = await sendImage(owner, item, token);
+        if (!upload?.ok && upload?.status !== 404) upload = await sendImage(owner, item, token);
+        if (upload?.ok) uploaded.set(target, item.screenshot);
+        else if (upload?.status === 404) {
+          progress[target] = "404";
+          unconfirmed.push(owner);
+        } else {
+          retryableImages++;
+          pending.add(owner);
+        }
       }
-      if (missing) {
-        throw new Error(`The comments were sent, but ${missing === 1 ? "1 image" : `${missing} images`} didn’t upload. Submit again to retry.`);
+      // Only a partial send needs fingerprints. Reviewers may replace an image on the same comment.
+      if (retryableImages) {
+        for (const [target, image] of uploaded) progress[target] = await digest(image);
       }
-      return "sent";
+      imageProgress = retryableImages ? progress : {};
+      try {
+        if (retryableImages) sessionStorage.setItem(imageKey, JSON.stringify({ progress }));
+        else sessionStorage.removeItem(imageKey);
+      } catch { /* Keep the result in memory when storage is unavailable. */ }
+      return {
+        completed: annotations.filter(item => !pending.has(rounds?.[item.id] ?? id)),
+        retryableImages,
+        unconfirmedImages: unconfirmed.filter(owner => !pending.has(owner)).length,
+      };
     },
   };
 };
