@@ -183,59 +183,28 @@ it("writes the round's prompt from its project and each comment, without a proje
 
   const file = JSON.parse(here.exportJson({ ...project, branch: "jakef/cards" }, current, keep));
 
-  expect(file.prompt).toContain("# QA round for mt-www\n\nA reviewer looked at a deployed preview of this project and left 1 comment.");
-  expect(file.prompt).toContain(
-    [
-      "<round>",
-      "Project: mt-www (mangomint/mt-www)",
-      `Round: mt-www feedback · id ${file.batch.id} · sent ${file.exportedAt}`,
-      `Reviewed at: ${preview}/`,
-      "Branch: jakef/cards",
-      "</round>",
-      "",
-      "<project_brief>",
-      "No project brief is included with this round.",
-      "</project_brief>",
-      "",
-      "- Each comment below has the reviewer's words and what they clicked.",
-    ].join("\n"),
-  );
+  expect(file.prompt).toContain("# QA round\n\nA reviewer looked at a deployed preview of this project and left 1 comment.");
+  expect(file.prompt).toContain("No project brief is included with this round.");
+  expect(file.prompt).toContain("Use the other fields only to locate and understand the issue.");
   expect(file.prompt).toContain("check every affected instance");
   expect(file.prompt).toContain("Capture the transition from pointer down through focus");
   expect(file.prompt).toContain("watch the field losing focus and the field gaining focus together");
   expect(file.prompt).toContain("every affected field has been checked entering and leaving focus");
-  expect(file.prompt).toContain("For #repeat, compare the current report");
+  expect(file.prompt).toContain("For repeat feedback (including #repeat and reopened comments)");
+  expect(file.prompt).toContain("Replay the full trigger on the reviewed build before editing and on the updated build afterward");
   expect(file.prompt).toContain("- The round data file is JSON and holds images as base64. Query it with `jq`.");
-  expect(file.prompt).toContain(
-    [
-      "- A nudge or move of N px means the element's rendered position changes by N. Check that the property you change gives the full movement.",
-      "- If the comment and design leave the affected elements or widths unclear and the choice changes the fix, state the two scopes and ask the reviewer.",
-    ].join("\n"),
-  );
+  expect(file.prompt).toContain("A nudge of N px means the rendered position moves by N px.");
+  expect(file.prompt).toContain("If the comment and design leave the affected elements or widths unclear and the choice changes the fix, state the two scopes and ask the reviewer.");
   expect(file.prompt).toContain("(file path from the repository root, old value to new value)");
   expect(file.prompt).toContain("- Run the repository's checks once at the end. Do not commit or push.");
-  expect(file.prompt.endsWith("</comment>\n</comments>")).toBe(true);
-  expect(file.prompt).toContain(
-    [
-      "<comments>",
-      `<comment n="1" id="${current[0].id.slice(0, 8)}" priority="medium">`,
-      "<reviewer_text>",
-      "Tighten this heading.",
-      "</reviewer_text>",
-      `Page: ${pricing}`,
-      "Clicked element: h1#hero: Pricing",
-      "Classes: none",
-      "Selector: #hero",
-      "Element box: 320 × 48 at document (0, 0)",
-      "Viewport: 1280 × 800, scrolled to y=0 (widget label: Desktop)",
-      "Applies to: Desktop",
-      "Marks: none",
-      "Image: none",
-      "Recording: none",
-      "</comment>",
-      "</comments>",
-    ].join("\n"),
-  );
+  const data = JSON.parse(file.prompt.split("<qa_data>\n")[1].split("\n</qa_data>")[0]);
+  expect(data.round).toEqual({ title: "mt-www feedback", id: file.batch.id, sent: file.exportedAt });
+  expect(data.preview).toEqual({ project: "mangomint/mt-www", page: `${preview}/`, branch: "jakef/cards" });
+  expect(data.comments).toMatchObject([{
+    number: 1, id: current[0].id, priority: "medium", reviewerText: "Tighten this heading.",
+    previewEvidence: { page: pricing, selector: "#hero", appliesTo: "Desktop", marks: [] },
+  }]);
+  expect(file.prompt).not.toContain("h1#hero: Pricing");
 });
 
 it("lists a comment's marks in the prompt", () => {
@@ -254,9 +223,25 @@ it("lists a comment's marks in the prompt", () => {
 
   const file = JSON.parse(here.exportJson(project, current, keep));
 
-  expect(file.prompt).toContain(
-    "Marks:\n- arrow at 1280 × 800 CSS px, scroll x=0px, y=0px. Document endpoints: (10px, 20px) → (30.46px, 40px). Anchors: #hero → #plans\nImage: none",
-  );
+  const { comments } = JSON.parse(file.prompt.split("<qa_data>\n")[1].split("\n</qa_data>")[0]);
+  expect(comments[0].previewEvidence.marks).toEqual([{
+    kind: "arrow", viewport: current[0].capture.viewport, endpoints: arrow.points, anchors: ["#hero", "#plans"],
+  }]);
+});
+
+it("keeps HTML and multiline text inside their handoff fields", () => {
+  const here = tab(memoryStorage());
+  here.load();
+  const item = comment('Keep the label "< 5".\nMatch the example.');
+  item.capture.selector = '[aria-label="Estimated < 5"]';
+  let current: Annotation[] = [];
+  here.save([item], (saved) => (current = saved));
+  const file = JSON.parse(here.exportJson(project, current, keep));
+
+  expect(file.prompt).not.toContain('Estimated < 5');
+  const { comments } = JSON.parse(file.prompt.split("<qa_data>\n")[1].split("\n</qa_data>")[0]);
+  expect(comments[0].reviewerText).toBe(item.comment);
+  expect(comments[0].previewEvidence.selector).toBe(item.capture.selector);
 });
 
 it("lists drafts that cannot be sent, and says why when sending", () => {

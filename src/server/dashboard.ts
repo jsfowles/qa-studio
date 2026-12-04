@@ -4,7 +4,7 @@ import { database } from "./database";
 import { githubDetails, pullForBranch } from "./github";
 import { projectBrief } from "./projects";
 import { roundPrompt } from "@/widget/round-prompt";
-import { isCommentId } from "@/widget/round-view";
+import { isCommentId, isRoundId } from "@/widget/round-view";
 import type { Annotation, FeedbackFile } from "@/widget/model";
 
 export type Round = {
@@ -104,18 +104,63 @@ export const roundExport = (id: string, comment?: string) =>
   loadRound(id, true, (type, image) => "data:" + type + ";base64," + Buffer.from(image as Buffer).toString("base64"), comment);
 export const roundPreview = (id: string, comment?: string) =>
   loadRound(id, false, (type, bytes): ScreenshotInfo => ({ type, bytes: Number(bytes) }), comment);
+
+const previousCheckOffs = async (
+  { id, project, session, number, feedback }: NonNullable<Awaited<ReturnType<typeof roundPreview>>>,
+) => {
+  const { annotations } = feedback.batch;
+  const checks: Record<string, { round: number; commentId: string; commentText: string; checkOff: CheckOff }[]> = {};
+  if (!annotations.length) return checks;
+  const repeatIds = annotations.filter((item) => item.repeatAsk ||
+    /\b(?:repeat|still|again|regression|regressed|has disappeared|used to|came back)\b/i.test(item.comment))
+    .map((item) => item.id);
+  const db = database();
+  const repeats = repeatIds.length ? db`selected.id IN ${db(repeatIds)}` : db`false`;
+  const rows = await db<{ selected_id: string; round: number; id: string; text: string; check_off: CheckOff }[]>`
+    SELECT selected.id AS selected_id, earlier.*
+    FROM qa_comments selected CROSS JOIN LATERAL (
+      SELECT r.number AS round, c.id, c.annotation->>'comment' AS text, c.check_off
+      FROM qa_rounds r JOIN qa_comments c ON c.round_id=r.id
+      WHERE r.project=${project} AND r.session=${session} AND r.number<=${number} AND c.check_off IS NOT NULL
+        AND (
+          (r.id=${id} AND c.id=selected.id AND c.done_at IS NULL AND c.reopened_at IS NOT NULL)
+          OR (r.number<${number} AND c.done_at IS NOT NULL AND (
+            c.id=selected.id OR (
+              c.annotation#>>'{capture,path}'=selected.annotation#>>'{capture,path}'
+              AND (${repeats} OR (
+                c.annotation#>>'{capture,selector}'=selected.annotation#>>'{capture,selector}'
+                AND c.annotation->>'comment'=selected.annotation->>'comment'
+              ))
+            )
+          ))
+        )
+      ORDER BY (c.id=selected.id) DESC,
+        (c.annotation->>'comment'=selected.annotation->>'comment') DESC NULLS LAST,
+        (c.annotation#>>'{capture,selector}'=selected.annotation#>>'{capture,selector}') DESC NULLS LAST,
+        r.number DESC, c.position
+      LIMIT 3
+    ) earlier
+    WHERE selected.round_id=${id} AND selected.id IN ${db(annotations.map((item) => item.id))}`;
+  for (const row of rows) {
+    (checks[row.selected_id] ??= []).push({ round: row.round, commentId: row.id, commentText: row.text, checkOff: row.check_off });
+  }
+  return checks;
+};
+
 /** The prompt that hands a round to a coding agent. `origin` is where this dashboard is served. */
 export const handoffPrompt = async (
-  { id, project, feedback, commentOffset }: NonNullable<Awaited<ReturnType<typeof roundPreview>>>,
+  saved: NonNullable<Awaited<ReturnType<typeof roundPreview>>>,
   origin: string,
 ) => {
+  const { id, project, feedback, commentOffset } = saved;
   const images = feedback.batch.annotations.some((item) => item.screenshot);
-  const pass = images ? await issueImagePass(id) : "";
+  const [pass, checks] = await Promise.all([images ? issueImagePass(id) : "", previousCheckOffs(saved)]);
   return roundPrompt(feedback, {
     brief: projectBrief(project),
     imageLink: (comment) => `${origin}/dashboard/image/${id}/${comment}?pass=${pass}`,
     commentOffset,
-    round: id,
+    round: isRoundId(id) ? id : undefined,
+    previousCheckOffs: Object.keys(checks).length ? checks : undefined,
   });
 };
 export const refreshReview = async (project: string, ref: string) => {

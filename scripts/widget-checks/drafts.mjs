@@ -85,7 +85,9 @@ export const checkDrafts = async (page, widget, { out, engine }) => {
   expect(item.capture.viewport.width).toBe(1284);
   expect(item.video).toBe("https://example.com/recording");
   expect(item).not.toHaveProperty("videoFile");
-  expect(file.prompt).toContain("Recording: https://example.com/recording");
+  const { comments } = JSON.parse(file.prompt.split("<qa_data>\n")[1].split("\n</qa_data>")[0]);
+  const evidence = comments.find((comment) => comment.id === item.id).previewEvidence;
+  expect(evidence.recording).toBe(item.video);
   expect(file.prompt).not.toContain("old-recording.mp4");
   expect(item).not.toHaveProperty("screenshotNote");
   expect(item.imageFrame).toEqual({ rect: item.capture.rect });
@@ -93,7 +95,7 @@ export const checkDrafts = async (page, widget, { out, engine }) => {
   expect(item.marks.map((m) => m.kind)).toEqual(["arrow", "line", "rectangle"]);
   const [start, end] = item.marks.find((mark) => mark.kind === "rectangle").points;
   expect([Math.abs(end.x - start.x), Math.abs(end.y - start.y)]).toEqual([60, 45]);
-  expect(file.prompt).toContain("- rectangle at ");
+  expect(evidence.marks.map((mark) => mark.kind)).toEqual(["arrow", "line", "rectangle"]);
   expect(item.marks.every((m) => m.anchors?.length)).toBe(true);
   const restored = file.batch.annotations.find(
     (a) => a.comment === "Adjust the second card."
@@ -106,7 +108,6 @@ export const checkDrafts = async (page, widget, { out, engine }) => {
     }
   }
   expect(restored.marks).toEqual([]);
-  expect(file.prompt).not.toContain("- measure at ");
   await panel
     .getByRole("button", { name: /^Edit comment \d+$/ })
     .first()

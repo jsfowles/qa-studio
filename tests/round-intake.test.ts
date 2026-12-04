@@ -336,16 +336,18 @@ it("hands off a round with its project's brief and a day-long link to each image
 
   expect(round.feedback).not.toHaveProperty("prompt");
   expect(prompt).toContain("left 2 comments.");
-  expect(prompt).toContain(`Round: mt-www feedback · id ${sent.batch.id} · sent ${sent.exportedAt}`);
-  expect(prompt).toMatch(/Reviewed at: \S+\nBranch: main\n<\/round>/);
+  const data = JSON.parse(prompt.split("<qa_data>\n")[1].split("\n</qa_data>")[0]);
+  expect(data.round).toEqual({ title: "mt-www feedback", id: sent.batch.id, sent: sent.exportedAt });
+  expect(data.preview).toMatchObject({ project, branch: "main", page: sent.project.previewUrl });
   expect(prompt).toContain("<project_brief>\nStack: Astro, GSAP, Lenis. Pages are in `src/pages`.");
   expect(prompt).not.toMatch(/Round data|jq/);
-  expect(prompt).toContain("- An image line gives a link that works for a day.");
+  expect(prompt).toContain("- The image location is a link that works for a day.");
   expect(prompt).toContain("- Run the checks in the brief once at the end. Do not commit or push.");
-  expect(prompt).toContain("Image: none");
+  expect(data.comments[1].previewEvidence).not.toHaveProperty("image");
 
   const image = `https://qa.example/dashboard/image/${id}/${sent.batch.annotations[0].id}`;
-  const link = prompt.match(/Image: uploaded reference, at (\S+)/)?.[1];
+  expect(data.comments[0].previewEvidence.image.kind).toBe("upload");
+  const link = data.comments[0].previewEvidence.image.location as string;
   expect(link).toContain(`${image}?pass=`);
   const read = (url: string, round = id) =>
     readImage(new Request(url), { params: Promise.resolve({ round, comment: sent.batch.annotations[0].id }) });
@@ -364,9 +366,9 @@ it("hands off a round with its project's brief and a day-long link to each image
   expect((await roundPreview(id, secondId.toUpperCase()))?.feedback).toEqual(one.feedback);
   const second = await handoffPrompt(one, "https://qa.example");
   expect(second).toContain("left 1 comment.");
-  expect(second).toContain(`<comment n="2" id="${sent.batch.annotations[1].id.slice(0, 8)}"`);
-  expect(second).not.toContain('<comment n="1"');
-  expect(second).not.toMatch(/pass=|image line gives a link/);
+  const secondData = JSON.parse(second.split("<qa_data>\n")[1].split("\n</qa_data>")[0]);
+  expect(secondData.comments).toMatchObject([{ number: 2, id: secondId }]);
+  expect(second).not.toMatch(/pass=|image location is a link/);
   const singleExport = await roundExport(id, sent.batch.annotations[0].id);
   expect(singleExport?.feedback.batch.annotations).toMatchObject([{ id: sent.batch.annotations[0].id, screenshot: pngImage }]);
   expect((await roundExport(id, "missing"))?.feedback.batch.annotations).toEqual([]);
@@ -384,9 +386,98 @@ it("leaves image instructions out of a round with no images, and says when a pro
   const prompt = await handoffPrompt((await roundPreview(id))!, "https://qa.example");
 
   expect(prompt).toContain("<project_brief>\nNo project brief is included with this round.\n</project_brief>");
-  expect(prompt).not.toMatch(/Round data|jq|image line gives a link|pass=/);
-  expect(prompt).toContain("\n</round>");
+  expect(prompt).not.toMatch(/Round data|jq|image location is a link|pass=/);
+  expect(prompt).toContain("\n</qa_data>");
   expect(prompt).not.toContain("not recorded");
+});
+
+it("carries Mira's earlier check into rephrased feedback on another field in the same session", async () => {
+  const project = "mangomint/mt-mira-astro";
+  const reviewed = "https://mt-mira-astro-ie6arq4c8-mangomint.vercel.app";
+  const updated = "https://mt-mira-astro-git-jakef-grow-191-mira-website-94fa60-mangomint.vercel.app";
+  const branch = "jakef/grow-191-mira-website";
+  const earlier = widgetExport({ project, branch, origin: reviewed, comments: ["for the text inputs use the hover and selected states that are in figma"] });
+  const [name] = earlier.batch.annotations;
+  Object.assign(name.capture, { url: `${reviewed}/`, path: "/", selector: "#name" });
+  const { id: first } = (await receiveRound(earlier, { project, origin: reviewed }, reviewer, noPulls))!;
+  const db = database();
+  const check = {
+    url: `${updated}/`, viewport: { width: 1512, height: 786 },
+    commit: "4c4f5930eaf23e4a5835d9bb0bdf527ee675b6da",
+    interaction: "Hovered and focused the Name input.",
+    result: "The input rests at 50% white. Hover shows a white fill with a 20 px shadow. Focus keeps the white fill, uses a 10 px shadow, and shows the focus ring.",
+  };
+  await db`UPDATE qa_comments SET done_at=now(), check_off=${db.json(check)} WHERE round_id=${first}`;
+  const other = widgetExport({ project, branch: "jakef/grow-202-pricing", origin: updated });
+  Object.assign(other.batch.annotations[0].capture, { url: `${updated}/`, path: "/", selector: "#email" });
+  const otherId = (await receiveRound(other, { project, origin: updated }, reviewer, noPulls))!.id;
+  await db`UPDATE qa_comments SET done_at=now(), check_off=${db.json({ ...check, result: "Separate ticket" })} WHERE round_id=${otherId}`;
+
+  const next = widgetExport({ project, branch, origin: updated, comments: [
+    "all the selected states are still not matching figma", "-5px between the button and inquiry link",
+  ] });
+  const [repeat, gap] = next.batch.annotations;
+  Object.assign(repeat.capture, { url: `${updated}/`, path: "/", selector: "#email" });
+  repeat.capture.viewport = { width: 1421, height: 786, scrollX: 0, scrollY: 0 };
+  Object.assign(gap.capture, { url: `${updated}/`, path: "/", selector: "#pricing" });
+  gap.capture.viewport = { width: 390, height: 844, scrollX: 0, scrollY: 0 };
+  const { id } = (await receiveRound(next, { project, origin: updated }, reviewer, noPulls))!;
+  const prompt = await handoffPrompt((await roundPreview(id))!, "https://qa.example");
+  const data = JSON.parse(prompt.split("<qa_data>\n")[1].split("\n</qa_data>")[0]);
+  expect(data.previousCheckOffs).toEqual({
+    [repeat.id]: [{ round: 1, commentId: name.id, commentText: name.comment, checkOff: check }],
+  });
+  expect(prompt).toContain("Measure the rendered baseline on the build the reviewer saw");
+  expect(prompt).not.toContain("Separate ticket");
+  expect((await roundExport(id))!.feedback.batch.annotations).toEqual(next.batch.annotations);
+});
+
+it("carries Grove's full trigger into a reopened comment and a later carryover", async () => {
+  const project = "mangomint/mt-grove";
+  const origin = "https://mt-grove-git-jakef-grove-qa-dec2-mangomint.vercel.app";
+  const from = { project, origin };
+  const sent = widgetExport({ project, branch: "main", origin, comments: ["The perks section is blank after RSVP."] });
+  const [perks] = sent.batch.annotations;
+  Object.assign(perks.capture, { url: `${origin}/`, path: "/", selector: "#perks" });
+  perks.capture.viewport = { width: 1421, height: 786, scrollX: 0, scrollY: 1366 };
+  const { id: first } = (await receiveRound(sent, from, reviewer, noPulls))!;
+  const db = database();
+  const check = {
+    url: `${origin}/`, viewport: { width: 1421, height: 786 },
+    commit: "05258a22296dae7112f1b8b565b73259e644b728",
+    interaction: "Accepted via the test RSVP response, resized through the mobile breakpoint, and scrolled back to the original y=1366.",
+    result: "All 20 checked perks elements, including the icons and copy, are visible on desktop.",
+  };
+  await db`UPDATE qa_comments SET reopened_at=now(), check_off=${db.json(check)} WHERE round_id=${first}`;
+  const original = (await roundPreview(first, perks.id))!;
+  const reopened = await handoffPrompt(original, "https://qa.example");
+  expect(reopened).toContain("Replay the full trigger");
+  expect(reopened).toContain(check.interaction);
+  expect(reopened).toContain(check.result);
+
+  await db`UPDATE qa_comments SET done_at=now() WHERE round_id=${first}`;
+  const next = widgetExport({ project, branch: "main", origin, comments: ["A new comment."] });
+  next.batch.annotations.unshift(perks);
+  const { id } = (await receiveRound(next, from, reviewer, noPulls))!;
+  const prompt = await handoffPrompt((await roundPreview(id, perks.id))!, "https://qa.example");
+  const data = JSON.parse(prompt.split("<qa_data>\n")[1].split("\n</qa_data>")[0]);
+  expect(data.comments).toHaveLength(1);
+  expect(data.previousCheckOffs).toEqual({
+    [perks.id]: [{ round: original.number, commentId: perks.id, commentText: perks.comment, checkOff: check }],
+  });
+});
+
+it("keeps the full path of an older freehand mark in the handoff", async () => {
+  const { project, from } = fresh();
+  const sent = widgetExport({ project });
+  const { id } = (await receiveRound(sent, from, reviewer, noPulls))!;
+  const points = [{ x: 10, y: 10 }, { x: 20, y: 30 }, { x: 30, y: 10 }];
+  const sql = database();
+  await sql`UPDATE qa_comments SET annotation=jsonb_set(annotation,'{marks}',${sql.json([{ kind: "draw", points }])}) WHERE round_id=${id}`;
+
+  const prompt = await handoffPrompt((await roundPreview(id))!, "https://qa.example");
+  const data = JSON.parse(prompt.split("<qa_data>\n")[1].split("\n</qa_data>")[0]);
+  expect(data.comments[0].previewEvidence.marks[0]).toMatchObject({ kind: "draw", points });
 });
 
 it("adds an image that arrives after its comment, from the reviewer who sent the round", async () => {
