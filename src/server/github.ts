@@ -13,14 +13,19 @@ const github = async (path: string) => {
     return null;
   }
 };
-const pullDetails = (pr: { number?: unknown; title?: unknown; merged_at?: unknown } | null) =>
+const pullDetails = (pr: { number?: unknown; title?: unknown; merged_at?: unknown; user?: { login?: unknown } | null } | null) =>
   pr && typeof pr.title === "string" && pr.title.trim()
-    ? { ref: String(pr.number), title: pr.title, merged: (pr.merged_at as string | null) ?? null }
+    ? {
+      ref: String(pr.number),
+      title: pr.title,
+      merged: (pr.merged_at as string | null) ?? null,
+      author: typeof pr.user?.login === "string" ? pr.user.login.trim() || null : null,
+    }
     : null;
 export const githubDetails = async (project: string, ref: string) => {
   if (!process.env.QA_GITHUB_TOKEN || !isRepository(project) || !/^\d+$/.test(ref)) return null;
   const pr = pullDetails(await github(`${project}/pulls/${ref}`));
-  return pr && { title: pr.title, merged: pr.merged };
+  return pr && { title: pr.title, merged: pr.merged, author: pr.author };
 };
 // The newest pull request opened from a branch, for rounds sent without a PR number.
 export const pullForBranch = async (project: string, branch: string, state: "open" | "all" = "all") => {

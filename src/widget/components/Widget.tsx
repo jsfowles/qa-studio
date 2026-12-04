@@ -35,7 +35,7 @@ import { attachmentsMenu } from "./CommentEditor";
 import { useDrawing } from "./useDrawing";
 import { useElementPicker } from "./useElementPicker";
 import { useDrafts } from "@/widget/drafts";
-import type { ProjectConnection } from "@/widget/send-round";
+import type { PreviewAccess, ProjectConnection } from "@/widget/send-round";
 import { cancelReturnsToEditor, reviewFlow, startFlow, type Tray } from "@/widget/widget-state";
 
 export type WidgetConfig = {
@@ -104,6 +104,16 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
   const [submitting, setSubmitting] = useState(false);
   const submissionPending = useRef(false);
   const [ready, setReady] = useState(false);
+  const [previewAccess, setPreviewAccess] = useState<PreviewAccess | null>(null);
+  const [accessAttempt, retryAccess] = useReducer((attempt: number) => attempt + 1, 0);
+  useEffect(() => {
+    if (!open || !cfg.connection) return;
+    let current = true;
+    void cfg.connection.checkPreview().then((result) => {
+      if (current) setPreviewAccess(result);
+    });
+    return () => { current = false; };
+  }, [open, cfg.connection, accessAttempt]);
   const drafts = useDrafts({
     projectId: cfg.connection?.project.id,
     syncEnabled: Boolean(project && mode === "list"),
@@ -165,6 +175,7 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
     dispatch({ type: "leaveEditor" });
   };
   const togglePanel = (next: boolean) => {
+    setPreviewAccess(null);
     dispatch({ type: "panel", open: next });
     focusPanel(next ? `.${toolbarStyles.qaRail} button[tabindex="0"]` : `.${styles.launcher}`);
   };
@@ -489,7 +500,8 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
   const bp = project ? breakpointAt(project, width) : null;
   const picking = mode === "pick";
   const dockedList = mode === "list";
-  const canComment = Boolean(project && ready && !busy);
+  const canExport = Boolean(project && ready && !busy);
+  const canComment = canExport && (!cfg.connection || previewAccess?.status === "connected");
   useToolbarShortcuts(
     dockedList && !busy,
     () => togglePanel(!open),
@@ -506,6 +518,24 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
     node.scrollIntoView({ block: "center", behavior: "instant" });
   };
   const railNotice = !trayOpen ? error : "";
+  const branchUrl = previewAccess?.status === "unsupported" ? previewAccess.branchUrl : undefined;
+  const previewError = previewAccess?.status === "unsupported"
+    ? "This preview isn’t connected to QA Studio." + (branchUrl ? "" : " Ask for the branch preview link.")
+    : previewAccess?.status === "unreachable" ? "Couldn’t check the preview connection." : "";
+  const previewNotice = cfg.connection && previewAccess?.status !== "connected" && (
+    <div className={`${styles.panelStatus} ${styles.previewNotice}${previewError ? ` ${styles.hasError}` : ""}`}>
+      {!previewAccess && <p>Checking preview connection…</p>}
+      <div aria-live="polite">{previewError && <p>{previewError}</p>}</div>
+      {branchUrl && <a className={styles.buttonLike} href={branchUrl} target="_blank" rel="noreferrer">Open branch preview</a>}
+      {previewAccess?.status === "unreachable" && (
+        <button type="button" onClick={() => {
+          focusPanel("#qa-rail-more");
+          setPreviewAccess(null);
+          retryAccess();
+        }}>Retry connection check</button>
+      )}
+    </div>
+  );
   const undoNotice = removed && (
     <div className={styles.undoRemove}>
       <span id="qa-draft-removed" role="status">Draft removed</span>
@@ -544,6 +574,7 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
             activeId={railFocus}
             onFocus={setRailFocus}
             canComment={canComment}
+            canViewJson={canExport}
             draftCount={draftCount}
             trayOpen={dockedList && tray === "drafts"}
             busy={busy}
@@ -558,8 +589,9 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
             onTogglePins={togglePins}
             onHide={() => togglePanel(false)}
           />
-          {dockedList && !trayOpen && (undoNotice || railNotice) && (
+          {dockedList && !trayOpen && (previewNotice || undoNotice || railNotice) && (
             <div className={styles.railStatus} data-motion="status">
+              {previewNotice}
               {undoNotice}
               {railNotice && (
                 <div className={`${styles.panelStatus} ${styles.hasError}`}>
@@ -582,7 +614,9 @@ export const Widget = ({ cfg }: { cfg: WidgetConfig }) => {
                 setStatus("");
                 focusPanel("#qa-drafts-panel");
               }}
+              canCopy={canExport && draftCount > 0}
               canSend={canComment && draftCount > 0}
+              previewNotice={dockedList && tray === "drafts" ? previewNotice : null}
               onCopy={() => void copyFeedback()}
               onSubmit={cfg.connection && (() => void submitFeedback())}
               submitting={submitting}

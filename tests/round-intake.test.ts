@@ -1,9 +1,13 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
+import { revalidatePath } from "next/cache";
 import { after } from "next/server";
+import { POST as agentRequest } from "@/app/api/mcp/route";
 import { GET as readImage } from "@/app/dashboard/image/[round]/[comment]/route";
 import { POST as sendRound } from "@/app/api/qa-submissions/route";
 import { PUT as sendImage } from "@/app/api/qa-submissions/[round]/images/[comment]/route";
+import { markHandedOff, reopen } from "@/app/dashboard/actions";
+import { hasSession } from "@/server/auth";
 import { database } from "@/server/database";
 import { handoffPrompt, linkBranch, listRounds, removeFromDashboard, roundComments, roundExport, roundPreview } from "@/server/dashboard";
 import { exchangeCode, issueCode } from "@/server/preview-access";
@@ -14,7 +18,12 @@ import { startTestDatabase } from "./support/postgres";
 
 // Nobody is signed in to the dashboard in these tests.
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/server", () => ({ after: vi.fn() }));
+vi.mock("@/server/auth", async (original) => ({
+  ...await original<typeof import("@/server/auth")>(),
+  hasSession: vi.fn(async () => false),
+}));
 
 const reviewer = { name: "Sam Reviewer", email: "sam@example.com" };
 const noPulls = { forCommit: async () => null, forBranch: async () => null, details: async () => null };
@@ -48,6 +57,8 @@ it("applies each migration once", async () => {
     "001-rounds-and-sessions.sql",
     "002-one-session-rule.sql",
     "003-check-offs.sql",
+    "004-pr-author.sql",
+    "005-round-completion.sql",
   ]);
 });
 
@@ -202,7 +213,7 @@ it.each([
   await db`INSERT INTO qa_projects VALUES (${project})`;
   await db`INSERT INTO qa_reviews(project,ref,title) VALUES (${project},'42','GROW-123 original')`;
   const file = widgetExport({ project, pr: "42" });
-  const pulls = { ...noPulls, details: async () => title ? { title, merged: null } : null };
+  const pulls = { ...noPulls, details: async () => title ? { title, merged: null, author: null } : null };
   expect(await receiveRound(file, from, reviewer, pulls)).toMatchObject({ status: "created", session, number: 1 });
 });
 
@@ -260,13 +271,13 @@ it("files a round under the pull request its branch opened", async () => {
   const { project, from } = fresh();
   const pulls = {
     ...noPulls,
-    forBranch: async () => ({ ref: "1544", title: "Add comparison cards", merged: null, open: true }),
+    forBranch: async () => ({ ref: "1544", title: "Add comparison cards", merged: null, author: "sam-dev", open: true }),
     details: async () => null,
   };
 
   await receiveRound(widgetExport({ project, branch: "jakef/cards" }), from, reviewer, pulls);
 
-  expect(await listRounds(project)).toMatchObject([{ ref: "1544", session: "1544", number: 1, pr_title: "Add comparison cards" }]);
+  expect(await listRounds(project)).toMatchObject([{ ref: "1544", session: "1544", number: 1, pr_title: "Add comparison cards", pr_author: "sam-dev" }]);
 });
 
 it("does not relink a commit-bearing round to a closed PR on a reused branch", async () => {
@@ -309,7 +320,7 @@ it.each([undefined, "jakef/preview"])("uses the commit when branch %s has no PR 
   const { project, from } = fresh();
   const payload = widgetExport({ project, branch });
   payload.project.commit = "a".repeat(40);
-  const forCommit = vi.fn(async () => ({ ref: "7763", title: "Add QA Studio", merged: null }));
+  const forCommit = vi.fn(async () => ({ ref: "7763", title: "Add QA Studio", merged: null, author: "sam-dev" }));
   await receiveRound(payload, from, reviewer, { ...noPulls, forCommit });
   expect(forCommit).toHaveBeenCalledWith(project, payload.project.commit);
   expect(await listRounds(project)).toMatchObject([{ ref: "7763", session: "7763", number: 1 }]);
@@ -416,9 +427,10 @@ it("carries Mira's earlier check into rephrased feedback on another field in the
   const reviewed = "https://mt-mira-astro-ie6arq4c8-mangomint.vercel.app";
   const updated = "https://mt-mira-astro-git-jakef-grow-191-mira-website-94fa60-mangomint.vercel.app";
   const branch = "jakef/grow-191-mira-website";
-  const earlier = widgetExport({ project, branch, origin: reviewed, comments: ["for the text inputs use the hover and selected states that are in figma"] });
-  const [name] = earlier.batch.annotations;
+  const earlier = widgetExport({ project, branch, origin: reviewed, comments: ["for the text inputs use the hover and selected states that are in figma", "The footer logo needs more padding."] });
+  const [name, unrelated] = earlier.batch.annotations;
   Object.assign(name.capture, { url: `${reviewed}/`, path: "/", selector: "#name" });
+  Object.assign(unrelated.capture, { url: `${reviewed}/`, path: "/", selector: "#footer" });
   const { id: first } = (await receiveRound(earlier, { project, origin: reviewed }, reviewer, noPulls))!;
   const db = database();
   const check = {
@@ -445,7 +457,7 @@ it("carries Mira's earlier check into rephrased feedback on another field in the
   const prompt = await handoffPrompt((await roundPreview(id))!, "https://qa.example");
   const data = JSON.parse(prompt.split("<qa_data>\n")[1].split("\n</qa_data>")[0]);
   expect(data.previousCheckOffs).toEqual({
-    [repeat.id]: [{ round: 1, commentId: name.id, commentText: name.comment, checkOff: check }],
+    [repeat.id]: [{ round: 1, commentId: name.id, commentText: name.comment, match: "related-text", reopened: false, checkOff: check }],
   });
   expect(prompt).toContain("Measure the rendered baseline on the build the reviewer saw");
   expect(prompt).not.toContain("Separate ticket");
@@ -475,7 +487,7 @@ it("carries Grove's full trigger into a reopened comment and a later carryover",
   expect(reopened).toContain(check.interaction);
   expect(reopened).toContain(check.result);
 
-  await db`UPDATE qa_comments SET done_at=now() WHERE round_id=${first}`;
+
   const next = widgetExport({ project, branch: "main", origin, comments: ["A new comment."] });
   next.batch.annotations.unshift(perks);
   const { id } = (await receiveRound(next, from, reviewer, noPulls))!;
@@ -483,7 +495,7 @@ it("carries Grove's full trigger into a reopened comment and a later carryover",
   const data = JSON.parse(prompt.split("<qa_data>\n")[1].split("\n</qa_data>")[0]);
   expect(data.comments).toHaveLength(1);
   expect(data.previousCheckOffs).toEqual({
-    [perks.id]: [{ round: original.number, commentId: perks.id, commentText: perks.comment, checkOff: check }],
+    [perks.id]: [{ round: original.number, commentId: perks.id, commentText: perks.comment, match: "same-comment", reopened: true, checkOff: check }],
   });
 });
 
@@ -558,11 +570,98 @@ const mockSlack = () => {
   vi.stubGlobal("fetch", request);
   return request;
 };
-const deliver = async () => {
-  const [task] = vi.mocked(after).mock.lastCall ?? [];
+const deliver = async (index = vi.mocked(after).mock.calls.length - 1) => {
+  const [task] = vi.mocked(after).mock.calls[index] ?? [];
   if (typeof task !== "function") throw new Error("Expected a scheduled Slack callback");
   await task();
 };
+
+it("posts once after a round's first handoff confirmation", async () => {
+  const { project, from } = fresh();
+  const { id } = (await receiveRound(widgetExport({ project, pr: "1544" }), from, reviewer, noPulls))!;
+  const slack = mockSlack().mockResolvedValueOnce(new Response("ok"));
+
+  await expect(markHandedOff(id)).rejects.toThrow("Sign in");
+  expect(after).not.toHaveBeenCalled();
+
+  vi.mocked(hasSession).mockResolvedValue(true);
+  try {
+    await Promise.all([markHandedOff(id), markHandedOff(id), markHandedOff("missing")]);
+  } finally {
+    vi.mocked(hasSession).mockResolvedValue(false);
+  }
+  expect(await listRounds(project)).toMatchObject([{ id, handed: true }]);
+  expect(revalidatePath).toHaveBeenCalledWith("/dashboard", "layout");
+  expect(after).toHaveBeenCalledOnce();
+  expect(slack).not.toHaveBeenCalled();
+
+  await deliver();
+  expect(slack).toHaveBeenCalledOnce();
+  const [destination, request] = slack.mock.calls[0];
+  expect(destination).toBe(webhook);
+  expect(JSON.parse(String(request?.body))).toMatchObject({
+    text: `QA handoff confirmed\n${project} · Round 1\nOpen round: ${dashboard}/dashboard/${project}/1544?round=${id}`,
+  });
+});
+
+it.each(["verification", "handoff", "both", "recheck after reopen"] as const)("announces a verified handoff once with %s", async (last) => {
+  const token = "agent-token-0123456789abcdef0123456789";
+  vi.stubEnv("QA_AGENT_TOKEN", token);
+  const project = "mangomint/mt-www";
+  const sent = widgetExport({ project, branch: `jakef/${randomUUID()}`, comments: ["Move the logo.", "Fix the link."] });
+  const { id } = (await receiveRound(sent, { project, origin: preview }, reviewer, noPulls))!;
+  const slack = mockSlack().mockImplementation(async () => new Response("ok"));
+  const agent = async (name: string, args: Record<string, unknown> = {}) => {
+    const response = await agentRequest(new Request("https://qa.example/api/mcp", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: { round: id, ...args } } }),
+    }));
+    const { result } = await response.json();
+    expect(result.isError).toBe(false);
+    return JSON.parse(result.content[0].text);
+  };
+  let { fetchedAt } = await agent("get_round");
+  const [first, final] = sent.batch.annotations.map(({ id: comment }) => ({
+    comment, url: preview, viewport: { width: 1280, height: 800 }, result: "The fix passed.",
+  }));
+  const verify = (checkOff: typeof first) => agent("check_off_comments", { fetchedAt, checkOffs: [checkOff] });
+  const handoff = () => markHandedOff(id);
+  vi.mocked(hasSession).mockResolvedValue(true);
+  try {
+    if (last === "verification") await handoff();
+    await verify(first);
+    expect(after).toHaveBeenCalledTimes(last === "verification" ? 1 : 0);
+    if (last === "both") await Promise.all([verify(final), handoff()]);
+    else {
+      await verify(final);
+      if (last === "handoff") {
+        expect(after).not.toHaveBeenCalled();
+        await handoff();
+      }
+      if (last === "recheck after reopen") {
+        await reopen(id, final.comment);
+        await handoff();
+        expect(after).toHaveBeenCalledOnce();
+        expect((await verify(final)).results).toMatchObject([{ outcome: "conflict" }]);
+        ({ fetchedAt } = await agent("get_round"));
+        expect((await verify(final)).results).toMatchObject([{ outcome: "done" }]);
+      }
+    }
+    expect((await verify(final)).results).toMatchObject([{ outcome: "already_done" }]);
+    await handoff();
+  } finally {
+    vi.mocked(hasSession).mockResolvedValue(false);
+  }
+  expect(after).toHaveBeenCalledTimes(2);
+  expect(slack).not.toHaveBeenCalled();
+  await deliver(0);
+  await deliver(1);
+  const posts = slack.mock.calls.map(([, options]) => JSON.parse(String(options?.body)).text);
+  expect(posts.filter(post => post.startsWith("QA verified and handoff complete"))).toEqual([
+    `QA verified and handoff complete\n${project} · Round 1\nOpen round: ${dashboard}/dashboard/${project}/${sent.project.branch!.replace("/", "-")}?round=${id}`,
+  ]);
+});
 
 it("routes an expanded retry to its owning rounds and only announces new comments", async () => {
   const { project, sent, submit } = await roundRequests("&receipts=by-comment");
@@ -584,7 +683,9 @@ it("routes an expanded retry to its owning rounds and only announces new comment
   expect(after).toHaveBeenCalledTimes(2);
   const slack = mockSlack().mockResolvedValue(new Response("ok"));
   await deliver();
-  expect(JSON.parse(String(slack.mock.calls[0][1]?.body)).text).toContain("1 comment\n");
+  expect(JSON.parse(String(slack.mock.calls[0][1]?.body)).text).toContain(
+    `1 comment\nSubmitted by Sam Reviewer · PR #1544\n\n• Medium · #1 ${c.comment}\nOpen round:`,
+  );
   const image = { type: "image/png", bytes: pngBytes };
   expect(await attachImage({ project, origin: preview, round: owners[a.id], comment: a.id }, reviewer, image)).toBe(true);
   await database()`UPDATE qa_rounds SET created_at=now() - interval '25 hours' WHERE id=${first.id}`;
@@ -681,7 +782,7 @@ it("posts once for a saved round and accepts its image separately", async () => 
   const [destination, request] = slack.mock.calls[0];
   expect(destination).toBe(webhook);
   expect(request).toMatchObject({ method: "POST", redirect: "error", signal: expect.any(AbortSignal) });
-  const text = `QA round submitted\n${project} · Round ${saved.number} · 1 comment`;
+  const text = `QA round submitted\n${project} · Round ${saved.number} · 1 comment\nSubmitted by Sam Reviewer · PR #1544\n\n• Medium · #1 ${sent.batch.annotations[0].comment}`;
   const link = `${dashboard}/dashboard/${project}/1544?round=${id}`;
   expect(JSON.parse(String(request?.body))).toEqual({
     text: `${text}\nOpen round: ${link}`,
@@ -711,6 +812,32 @@ it("posts once for a saved round and accepts its image separately", async () => 
   expect((await put({ ...signedIn, "Content-Type": "image/png" })).status).toBe(204);
   expect((await roundComments(id))[0].image).toBe(true);
   expect(after).toHaveBeenCalledTimes(1);
+});
+
+it("includes the ticket and the five highest-priority comment excerpts", async () => {
+  const { sent, submit } = await roundRequests();
+  const slack = mockSlack().mockResolvedValue(new Response("ok"));
+  sent.project.branch = "jakef/grow-191-contact-form";
+  sent.batch.annotations = widgetExport({ comments: [
+    "Move the logo.", "Fix the link. This sentence is detail.", "Tighten the heading.",
+    "Change the label.", "Close the gap.", "🍊".repeat(122),
+  ] }).batch.annotations;
+  sent.batch.annotations[0].priority = "low";
+  sent.batch.annotations[1].priority = "high";
+  sent.batch.annotations[5].priority = "high";
+  expect((await submit()).status).toBe(201);
+  await deliver();
+  const { blocks } = JSON.parse(String(slack.mock.calls[0][1]?.body));
+  expect(blocks[0].text.text.split("\n").slice(2)).toEqual([
+    "Submitted by Sam Reviewer · GROW-191 · PR #1544",
+    "",
+    "• High · #2 Fix the link.",
+    `• High · #6 ${"🍊".repeat(119)}…`,
+    "• Medium · #3 Tighten the heading.",
+    "• Medium · #4 Change the label.",
+    "• Medium · #5 Close the gap.",
+    "…and 1 more comment",
+  ]);
 });
 
 it.each([

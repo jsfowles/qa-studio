@@ -2,7 +2,9 @@ import { expect } from "@playwright/test";
 import { openDrafts, stubClipboard } from "./widget.mjs";
 
 export const checkSubmission = async (preview, url, studio) => {
+  studio.access = 401;
   await preview.addInitScript(stubClipboard);
+  await preview.addInitScript(() => { URL.parse = undefined; });
   const previewUrl = new URL("/project/", url).href;
   await preview.goto(previewUrl);
   const signedOut = preview.getByRole("complementary", { name: "QA Studio" });
@@ -17,11 +19,23 @@ export const checkSubmission = async (preview, url, studio) => {
   const submit = signedOut.getByRole("button", { name: "Submit QA", exact: true });
 
   studio.access = 403;
-  await submit.click();
-  await expect(signedOut.getByRole("alert")).toContainText("isn’t connected to mangomint/mt-www");
+  await preview.goto(previewUrl + "?preview-secret=fixture#private-fragment");
+  await expect(signedOut.getByRole("link", { name: "Open branch preview" }))
+    .toHaveAttribute("href", "https://deploy-preview-1544--mangomint-www.netlify.app/project/");
+  await expect(signedOut.getByRole("button", { name: "Comment", exact: true })).toBeDisabled();
+  await openDrafts(signedOut);
+  await expect(submit).toBeDisabled();
+  await expect(signedOut.getByRole("button", { name: "Copy JSON", exact: true })).toBeEnabled();
   expect(studio.rounds).toHaveLength(0);
 
+  studio.access = 503;
+  await preview.goto(previewUrl);
+  const retry = signedOut.getByRole("button", { name: "Retry connection check" });
+  await expect(retry).toBeVisible();
   studio.access = 401;
+  await retry.click();
+  await expect(signedOut.getByRole("button", { name: "Comment", exact: true })).toBeEnabled();
+  await openDrafts(signedOut);
   await submit.click();
   await preview.waitForURL(/\/widget\/sign-in\?/);
   const signIn = new URL(preview.url()).searchParams;

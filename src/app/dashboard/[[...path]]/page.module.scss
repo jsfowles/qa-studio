@@ -209,6 +209,17 @@
     stroke-width: 2;
   }
 }
+.prTag {
+  box-sizing: border-box;
+  max-inline-size: 100%;
+  span {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  svg {
+    flex: none;
+  }
+}
 .columns {
   display: grid;
   grid-template-columns: 300px minmax(0, 1fr);
@@ -416,6 +427,7 @@
 }
 .comment {
   @include tokens.priority;
+  scroll-margin-block-start: 80px;
 }
 .thumb img {
   width: 100%;

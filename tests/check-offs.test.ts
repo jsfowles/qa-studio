@@ -121,6 +121,9 @@ it("shares saved evidence for one comment with the dashboard hand-off", async ()
 
   const { id: round } = (await receiveRound(sent, { project, origin: preview }, { name: "Sam Reviewer", email: null }, noPulls))!;
   await database()`UPDATE qa_comments SET position=position * 2 + 1 WHERE round_id=${round}`;
+  const check = pass(comment);
+  const db = database();
+  await db`UPDATE qa_comments SET reopened_at=now(), check_off=${db.json(check)} WHERE round_id=${round} AND id=${comment}`;
   const full = await call("get_round", { round });
   const selected = await call("get_round", { round, comment });
   const dashboard = await handoffPrompt((await roundPreview(round, comment))!, "https://qa.example");
@@ -131,7 +134,10 @@ it("shares saved evidence for one comment with the dashboard hand-off", async ()
   expect(selected.preview).toMatchObject({ branch, commit: "abcdef1" });
   expect(data.comments).toMatchObject([{ number: 2, id: comment, reviewerText: item.comment }]);
   expect(selected.comments).toHaveLength(1);
-  const { previewEvidence, ...summary } = selected.comments[0];
+  const { previewEvidence, dashboardUrl, previousCheckOffs, ...summary } = selected.comments[0];
+  expect(dashboardUrl).toBe(`https://qa.example/dashboard/${project}/${encodeURIComponent((await roundPreview(round))!.session)}?round=${round}#comment-${comment}`);
+  expect(previousCheckOffs).toEqual(data.previousCheckOffs[comment]);
+  expect(previousCheckOffs).toMatchObject([{ match: "same-comment", reopened: true, checkOff: check }]);
   const { image, ...dashboardEvidence } = data.comments[0].previewEvidence;
   expect(summary).toEqual(full.comments[1]);
   expect(previewEvidence).toEqual({ ...dashboardEvidence, image: { available: true, kind: image.kind } });
@@ -231,8 +237,15 @@ it("leaves source alone for a stale check-off or evidence from a different previ
   await call("check_off_comments", { round, fetchedAt: fetched.fetchedAt, checkOffs: [pass(ids[0], { commit })] });
   const stale = await call("get_round", { round });
   await reopenComment(round, ids[0]);
-  const fresh = await call("get_round", { round });
-  await call("check_off_comments", { round, fetchedAt: fresh.fetchedAt, checkOffs: [pass(ids[0], { commit })] });
+  // The fixture clock has millisecond precision. Wait for a read strictly after the reopen.
+  const [reopened] = await database()`SELECT reopened_at FROM qa_comments WHERE round_id=${round} AND id=${ids[0]}`;
+  const fresh = await vi.waitFor(async () => {
+    const result = await call("get_round", { round });
+    expect(Date.parse(result.fetchedAt)).toBeGreaterThan(reopened.reopened_at.getTime());
+    return result;
+  }, { interval: 2 });
+  const checked = await call("check_off_comments", { round, fetchedAt: fresh.fetchedAt, checkOffs: [pass(ids[0], { commit })] });
+  expect(checked.results[0].outcome).toBe("done");
   const latest = await call("get_round", { round });
   // The test database can report the same millisecond for consecutive requests.
   const staleAt = new Date(Date.parse(stale.fetchedAt) - 1).toISOString();

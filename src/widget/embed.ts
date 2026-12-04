@@ -59,6 +59,7 @@ const mountWidget = (opts: WidgetOptions = {}) => {
   const cfg: WidgetConfig = {
     connection: projectId && studio ? connectProject(studio, {
       id: projectId,
+      branchUrl: script?.dataset.branchUrl?.trim(),
       pr: script?.dataset.pr?.trim().match(/^[1-9]\d{0,9}$/)?.[0],
       branch: script?.dataset.branch?.trim().slice(0, 255) || undefined,
       deploy: script?.dataset.deploy?.trim().match(/^[A-Za-z0-9-]{1,64}$/)?.[0],

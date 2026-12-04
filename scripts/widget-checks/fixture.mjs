@@ -10,7 +10,7 @@ export const startFixture = async () => {
   // Pages under /project/ carry a project tag, and the server stands in for QA Studio.
   const projectHtml = html.replace(
     '<script defer src="/qa-studio.js">',
-    '<script defer src="/qa-studio.js" data-project="mangomint/mt-www" data-branch="jakef/grow-130-cards" data-deploy="6b08ee1f4b5ae7454f730a58" data-commit="975ab34c7">'
+    '<script defer src="/qa-studio.js" data-project="mangomint/mt-www" data-branch="jakef/grow-130-cards" data-branch-url="https://deploy-preview-1544--mangomint-www.netlify.app" data-deploy="6b08ee1f4b5ae7454f730a58" data-commit="975ab34c7">'
   );
   const previewEmbed = await readFile(new URL("../../sandbox/preview-embed.html", import.meta.url), "utf8");
   const pageSelectedHtml = html.replace('<script defer src="/qa-studio.js"></script>', () => previewEmbed
@@ -32,7 +32,9 @@ export const startFixture = async () => {
     }
     if (pathname === "/api/qa-submissions/access") {
       if (req.method === "POST") return json(200, { token: "test-grant", expires });
-      return req.headers.authorization ? json(200, { expires }) : json(studio.access);
+      const branchUrl = searchParams.get("branchUrl");
+      if (req.headers.authorization) return json(200, { expires });
+      return json(studio.access, studio.access === 403 && branchUrl ? { branchUrl } : undefined);
     }
     if (pathname === "/api/qa-submissions" && req.method === "POST") {
       let body = "";

@@ -37,6 +37,9 @@ export const roundPath = (round: Round, latest: Round) =>
   `${sessionPath(round)}${round.id === latest.id ? "" : `?round=${round.number}`}`;
 export const exactRoundPath = (round: Pick<Round, "project" | "session" | "id">) =>
   `${sessionPath(round)}?round=${encodeURIComponent(round.id)}`;
+export const commentAnchor = (comment: string) => `comment-${comment}`;
+export const exactCommentPath = (round: Pick<Round, "project" | "session" | "id">, comment: string) =>
+  `${exactRoundPath(round)}#${commentAnchor(comment)}`;
 // Rounds arrive newest first, so the first pull request title found is the latest.
 export const sessionTitle = (group: Round[]) =>
   group.find((r) => r.pr_title)?.pr_title ?? sessionLabel(group[0]);

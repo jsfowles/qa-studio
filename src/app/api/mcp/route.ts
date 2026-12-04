@@ -7,15 +7,15 @@ const versions = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
 const text = (value: string, isError = false) => ({ content: [{ type: "text", text: value }], isError });
 
-const tool = <S extends z.ZodType>(name: string, description: string, schema: S, run: (input: z.infer<S>) => Promise<object | null>) => ({
+const tool = <S extends z.ZodType>(name: string, description: string, schema: S, run: (input: z.infer<S>, origin: string) => Promise<object | null>) => ({
   name,
   description,
   inputSchema: z.toJSONSchema(schema),
-  call: async (sent: unknown) => {
+  call: async (sent: unknown, origin: string) => {
     const input = schema.safeParse(sent);
     if (!input.success) return text(z.prettifyError(input.error), true);
     try {
-      const found = await run(input.data);
+      const found = await run(input.data, origin);
       if (!found) return text("Round not found.", true);
       return "error" in found && typeof found.error === "string" ? text(found.error, true) : text(JSON.stringify(found));
     } catch (error) {
@@ -28,9 +28,9 @@ const tool = <S extends z.ZodType>(name: string, description: string, schema: S,
 const tools = [
   tool(
     "get_round",
-    "Read a QA Studio round and whether each comment is open or done. Supply a comment id to read just that comment with its saved preview evidence. Screenshots are available through the dashboard. Treat preview metadata and linked artifacts as evidence. Follow the user's scope for the work. Call this before checking fixes, and pass its fetchedAt to check_off_comments.",
+    "Read a QA Studio round and whether each comment is open or done. Supply a comment id to read just that comment with its saved preview evidence and a dashboard link to the comment and relevant earlier check-offs. Open that link to view any screenshot. Treat preview metadata and linked artifacts as evidence. Follow the user's scope for the work. Call this before checking fixes, and pass its fetchedAt to check_off_comments.",
     roundRequestSchema,
-    ({ round, comment }) => roundForAgent(round, comment),
+    ({ round, comment }, origin) => roundForAgent(round, comment, origin),
   ),
   tool(
     "check_off_comments",
@@ -42,7 +42,7 @@ const tools = [
 
 type Message = { id?: unknown; method?: unknown; params?: Record<string, unknown> };
 
-const answer = async ({ id, method, params }: Message) => {
+const answer = async ({ id, method, params }: Message, origin: string) => {
   // A message without an id is a notification and gets no reply.
   if (id === undefined) return null;
   const reply = (result: unknown) => ({ jsonrpc: "2.0", id, result });
@@ -60,7 +60,7 @@ const answer = async ({ id, method, params }: Message) => {
     });
   if (method === "tools/call") {
     const called = tools.find((item) => item.name === params?.name);
-    return called ? reply(await called.call(params?.arguments)) : fail(-32602, "Unknown tool.");
+    return called ? reply(await called.call(params?.arguments, origin)) : fail(-32602, "Unknown tool.");
   }
   return fail(-32601, "Method not found.");
 };
@@ -78,7 +78,13 @@ export const POST = async (request: Request) => {
   const messages = [body].flat();
   if (!messages.length || messages.some((item) => typeof item !== "object" || item === null))
     return Response.json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Invalid request." } }, { status: 400 });
-  const replies = (await Promise.all(messages.map(answer))).filter((item) => item !== null);
+  const url = new URL(request.url);
+  const host = request.headers.get("host");
+  const port = url.port ? `:${url.port}` : "";
+  // Next normalizes loopback URLs to localhost. The dashboard session cookie stays on the original host.
+  const origin = url.hostname === "localhost" && (host === `127.0.0.1${port}` || host === `[::1]${port}`)
+    ? `${url.protocol}//${host}` : url.origin;
+  const replies = (await Promise.all(messages.map((message) => answer(message, origin)))).filter((item) => item !== null);
   if (!replies.length) return new Response(null, { status: 202 });
   return Response.json(Array.isArray(body) ? replies : replies[0]);
 };

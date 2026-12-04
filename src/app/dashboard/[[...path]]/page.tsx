@@ -19,6 +19,7 @@ import { captureLabel } from "@/widget/capture";
 import { priorityNames, targetLabel } from "@/widget/model";
 import {
   branchPullsUrl,
+  commentAnchor,
   day,
   overview,
   plural,
@@ -155,12 +156,13 @@ const Dashboard = async ({ params, searchParams }: Props) => {
                   {prs.map((r) => (
                     <a
                       key={r.ref}
-                      className={s.tag}
+                      className={`${s.tag} ${s.prTag}`}
                       href={`https://github.com/${r.project}/pull/${r.ref}`}
                     >
                       <strong>#{r.ref}</strong>
                       {r.merged ? ` Merged ${day(r.merged)}` : r.pr_title ? " Open" : ""}
-                      <ArrowUpRight />
+                      {r.pr_author && <span>Opened by @{r.pr_author}</span>}
+                      <ArrowUpRight aria-hidden="true" />
                     </a>
                   ))}
                   {!prs.length && branch && isRepository(active.project) && (
@@ -248,7 +250,7 @@ const Dashboard = async ({ params, searchParams }: Props) => {
                   const { title, body } = splitComment(item.comment);
                   const image = "/dashboard/image/" + active.id + "/" + item.id;
                   return (
-                    <article key={item.id} className={s.comment} data-priority={item.priority}>
+                    <article id={commentAnchor(item.id)} key={item.id} className={s.comment} data-priority={item.priority}>
                       <span className={s.number}>{i + 1}</span>
                       <div className={s.commentBody}>
                         <div className={s.copy}>

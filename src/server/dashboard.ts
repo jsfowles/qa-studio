@@ -23,6 +23,7 @@ export type Round = {
   count: number;
   priorities: Record<Annotation["priority"], number>;
   pr_title: string | null;
+  pr_author: string | null;
   merged: string | null;
 };
 export const listProjects = () =>
@@ -33,7 +34,7 @@ export const listRounds = (project?: string, session?: string) => {
   SELECT r.id,r.number,r.project,r.ref,r.session,r.export->'project'->>'branch' AS branch,r.export->'project'->>'previewUrl' AS preview,r.created_at::text AS created,r.handed_at IS NOT NULL AS handed,
     coalesce(r.reviewer_name,r.reviewer_email) AS reviewer,r.export->'batch'->>'title' AS title,
     c.count,c.priorities,
-    p.title AS pr_title,p.merged_at::text AS merged
+    p.title AS pr_title,p.author AS pr_author,p.merged_at::text AS merged
     FROM qa_rounds r JOIN qa_reviews p USING(project,ref)
     CROSS JOIN LATERAL (
       SELECT count(*)::int AS count, jsonb_build_object(
@@ -115,44 +116,66 @@ export const roundExport = (id: string, comment?: string) =>
 export const roundPreview = (id: string, comment?: string) =>
   loadRound(id, false, (type, bytes): ScreenshotInfo => ({ type, bytes: Number(bytes) }), comment);
 
-const previousCheckOffs = async (
+type PreviousCheckOff = {
+  round: number;
+  commentId: string;
+  commentText: string;
+  match: "same-comment" | "same-target" | "related-text";
+  reopened: boolean;
+  checkOff: CheckOff;
+};
+
+export const previousCheckOffs = async (
   { id, project, session, number, feedback }: NonNullable<Awaited<ReturnType<typeof roundPreview>>>,
 ) => {
   const { annotations } = feedback.batch;
-  const checks: Record<string, { round: number; commentId: string; commentText: string; checkOff: CheckOff }[]> = {};
+  const checks: Record<string, PreviousCheckOff[]> = {};
   if (!annotations.length) return checks;
   const repeatIds = annotations.filter((item) => item.repeatAsk ||
     /\b(?:repeat|still|again|regression|regressed|has disappeared|used to|came back)\b/i.test(item.comment))
     .map((item) => item.id);
   const db = database();
   const repeats = repeatIds.length ? db`selected.id IN ${db(repeatIds)}` : db`false`;
-  const rows = await db<{ selected_id: string; round: number; id: string; text: string; check_off: CheckOff }[]>`
+  const rows = await db<{
+    selected_id: string; round: number; id: string; text: string;
+    match: PreviousCheckOff["match"]; reopened: boolean; check_off: CheckOff;
+  }[]>`
     SELECT selected.id AS selected_id, earlier.*
     FROM qa_comments selected CROSS JOIN LATERAL (
-      SELECT r.number AS round, c.id, c.annotation->>'comment' AS text, c.check_off
+      SELECT r.number AS round, c.id, c.annotation->>'comment' AS text, c.check_off,
+        CASE WHEN same_comment THEN 'same-comment' WHEN same_selector THEN 'same-target' ELSE 'related-text' END AS match,
+        c.done_at IS NULL AS reopened
       FROM qa_rounds r JOIN qa_comments c ON c.round_id=r.id
+      CROSS JOIN LATERAL (
+        SELECT c.id=selected.id AS same_comment,
+          c.annotation#>>'{capture,path}'=selected.annotation#>>'{capture,path}' AS same_page,
+          nullif(c.annotation#>>'{capture,selector}', '')=selected.annotation#>>'{capture,selector}' AS same_selector,
+          c.annotation->>'comment'=selected.annotation->>'comment' AS same_text,
+          (SELECT count(*) FROM (
+            SELECT unnest(tsvector_to_array(to_tsvector('english', c.annotation->>'comment')))
+            INTERSECT
+            SELECT unnest(tsvector_to_array(to_tsvector('english', selected.annotation->>'comment')))
+          ) words) AS shared_words
+      ) comparison
       WHERE r.project=${project} AND r.session=${session} AND r.number<=${number} AND c.check_off IS NOT NULL
         AND (
-          (r.id=${id} AND c.id=selected.id AND c.done_at IS NULL AND c.reopened_at IS NOT NULL)
-          OR (r.number<${number} AND c.done_at IS NOT NULL AND (
-            c.id=selected.id OR (
-              c.annotation#>>'{capture,path}'=selected.annotation#>>'{capture,path}'
-              AND (${repeats} OR (
-                c.annotation#>>'{capture,selector}'=selected.annotation#>>'{capture,selector}'
-                AND c.annotation->>'comment'=selected.annotation->>'comment'
-              ))
-            )
+          (r.id=${id} AND same_comment AND c.done_at IS NULL AND c.reopened_at IS NOT NULL)
+          OR (r.number<${number} AND (
+            (same_comment AND (c.done_at IS NOT NULL OR c.reopened_at IS NOT NULL))
+            OR (c.done_at IS NOT NULL AND same_page
+              AND ((same_selector AND same_text) OR (${repeats} AND (same_selector OR shared_words >= 2))))
           ))
         )
-      ORDER BY (c.id=selected.id) DESC,
-        (c.annotation->>'comment'=selected.annotation->>'comment') DESC NULLS LAST,
-        (c.annotation#>>'{capture,selector}'=selected.annotation#>>'{capture,selector}') DESC NULLS LAST,
-        r.number DESC, c.position
+      ORDER BY same_comment DESC, same_text DESC NULLS LAST, same_selector DESC NULLS LAST,
+        shared_words DESC, r.number DESC, c.position
       LIMIT 3
     ) earlier
     WHERE selected.round_id=${id} AND selected.id IN ${db(annotations.map((item) => item.id))}`;
   for (const row of rows) {
-    (checks[row.selected_id] ??= []).push({ round: row.round, commentId: row.id, commentText: row.text, checkOff: row.check_off });
+    (checks[row.selected_id] ??= []).push({
+      round: row.round, commentId: row.id, commentText: row.text,
+      match: row.match, reopened: row.reopened, checkOff: row.check_off,
+    });
   }
   return checks;
 };
@@ -176,7 +199,8 @@ export const handoffPrompt = async (
 export const refreshReview = async (project: string, ref: string) => {
   const pr = await githubDetails(project, ref);
   if (pr)
-    await database()`UPDATE qa_reviews SET title=${pr.title},merged_at=${pr.merged} WHERE project=${project} AND ref=${ref}`;
+    await database()`UPDATE qa_reviews SET title=${pr.title},merged_at=${pr.merged},author=coalesce(${pr.author},author)
+      WHERE project=${project} AND ref=${ref}`;
 };
 // Attach a session's unlinked rounds to the pull request their branch has since opened.
 export const linkBranch = async (project: string, session: string, branch: string) => {
@@ -185,10 +209,11 @@ export const linkBranch = async (project: string, session: string, branch: strin
   await database().begin(async (tx) => {
     // A recycled branch can still point to an older, closed PR. Only legacy rounds without a commit can use that match.
     const rounds = await tx`SELECT id FROM qa_rounds WHERE project=${project} AND session=${session} AND ref='none'
-      AND export->'project'->>'branch'=${branch} AND (${pr.open} OR export->'project'->>'commit' IS NULL) FOR UPDATE`;
+      AND export->'project'->>'branch'=${branch} AND (${pr.open} OR export->'project'->>'commit' IS NULL)
+      ORDER BY id FOR UPDATE`;
     if (!rounds.length) return;
-    await tx`INSERT INTO qa_reviews(project,ref,title,merged_at) VALUES (${project},${pr.ref},${pr.title},${pr.merged})
-      ON CONFLICT(project,ref) DO UPDATE SET title=excluded.title,merged_at=excluded.merged_at`;
+    await tx`INSERT INTO qa_reviews(project,ref,title,merged_at,author) VALUES (${project},${pr.ref},${pr.title},${pr.merged},${pr.author})
+      ON CONFLICT(project,ref) DO UPDATE SET title=excluded.title,merged_at=excluded.merged_at,author=coalesce(excluded.author,qa_reviews.author)`;
     await tx`UPDATE qa_rounds SET ref=${pr.ref} WHERE id IN ${tx(rounds.map((round) => round.id))}`;
     await tx`DELETE FROM qa_reviews p WHERE p.project=${project} AND p.ref='none'
       AND NOT EXISTS (SELECT 1 FROM qa_rounds r WHERE r.project=p.project AND r.ref=p.ref)`;
@@ -215,6 +240,8 @@ export const removeFromDashboard = async (target: Removal) =>
           ? tx`session=${target.session}`
           : tx`session=${target.session} AND id=${target.id}`;
     const rounds = tx`SELECT id FROM qa_rounds WHERE project=${project} AND ${scope}`;
+    // Lock rounds before their children, as check-offs and image writes do.
+    await tx`${rounds} ORDER BY id FOR UPDATE`;
     await tx`DELETE FROM qa_screenshots WHERE round_id IN (${rounds})`;
     await tx`DELETE FROM qa_comments WHERE round_id IN (${rounds})`;
     await tx`DELETE FROM qa_rounds WHERE id IN (${rounds})`;

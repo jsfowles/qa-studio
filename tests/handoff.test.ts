@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
   prompt: vi.fn(),
 }));
 vi.mock("@/server/auth", () => ({ hasSession: mocks.session }));
-vi.mock("@/server/database", () => ({ database: () => mocks.query }));
+vi.mock("@/server/database", () => ({ database: () => ({ begin: (run: (tx: typeof mocks.query) => unknown) => run(mocks.query) }) }));
 vi.mock("@/server/dashboard", () => ({ roundExport: mocks.round, roundPreview: mocks.preview, handoffPrompt: mocks.prompt }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.refresh }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers({ origin: "https://qa.example" }) }));
@@ -19,8 +19,9 @@ it("requires sign-in before changing a round", async () => {
   await expect(markHandedOff("test")).rejects.toThrow();
   expect(mocks.query).not.toHaveBeenCalled();
 });
-it("refreshes review counts after recording a handoff", async () => {
+it("refreshes review counts if the handoff is already recorded", async () => {
   mocks.session.mockResolvedValue(true);
+  mocks.query.mockResolvedValueOnce([]);
   await markHandedOff("test");
   expect(mocks.query).toHaveBeenCalledOnce();
   expect(mocks.refresh).toHaveBeenCalledWith("/dashboard", "layout");
