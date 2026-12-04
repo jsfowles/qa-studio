@@ -1,4 +1,4 @@
-import { writeFile, mkdir } from "node:fs/promises";
+import { writeFile, mkdir, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, webkit, expect } from "@playwright/test";
@@ -14,8 +14,9 @@ import { checkSubmission } from "./widget-checks/submission.mjs";
 import { checkImageRetries } from "./widget-checks/image-retries.mjs";
 import { checkViewer } from "./widget-checks/viewer.mjs";
 
-const out = process.env.QA_CHECK_DIR || join(tmpdir(), "qa-studio-checks");
-await mkdir(out, { recursive: true });
+const outputRoot = process.env.QA_CHECK_DIR || tmpdir();
+await mkdir(outputRoot, { recursive: true, mode: 0o700 });
+const out = await mkdtemp(join(outputRoot, "qa-studio-checks-"));
 const fixture = await startFixture();
 const { server, url, studio } = fixture;
 const results = [];
