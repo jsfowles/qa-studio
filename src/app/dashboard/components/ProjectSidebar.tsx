@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
-import { ArrowRight, Check, ChevronRight } from "lucide-react";
+import { ArrowRight, Check, ChevronRight, GitBranch } from "lucide-react";
 import { type overview, plural, shortName } from "../format";
 import { RemoveItem } from "./RemoveItem";
 import { SentTime } from "./SentTime";
@@ -40,15 +40,27 @@ const ProjectIcon = ({ project, large }: { project: Project; large?: boolean }) 
   );
 };
 
+const RoundBranch = ({ name }: { name: string }) => (
+  <span className={s.roundBranch}>
+    <GitBranch aria-hidden="true" />
+    <span className={page.srOnly}>Branch </span>
+    <code>{name}</code>
+  </span>
+);
+
 const RoundCard = ({ round }: { round: Round }) => {
   const { high, medium, low } = round.openPriorities;
   return (
     <article className={s.round}>
-      <h4 className={s.roundName}><a href={round.href}>{round.title}</a></h4>
+      <div className={s.roundHeading}>
+        <h4 className={s.roundName}><a href={round.href}>{round.title}</a></h4>
+        {round.pr && <span className={s.roundPr}>{round.pr}</span>}
+      </div>
       <p className={s.roundMeta}>
         <span>{round.byline}</span>
         <SentTime at={new Date(round.created).toISOString()} />
       </p>
+      {round.branch && <RoundBranch name={round.branch} />}
       {round.firstHigh && (
         <>
           <p className={s.quote}><q>{round.firstHigh}</q><span className={page.srOnly}> (high priority)</span></p>
@@ -113,17 +125,28 @@ export const ProjectSidebar = ({ projects }: { projects: Project[] }) => {
               <RemoveItem target={{ kind: "project", project: current.id }} label={current.id} destination="/dashboard"
                 actionsLabel="Project actions" />
             </header>
-            <h3 className={s.sectionTitle}>To review <span>{current.waiting.length}</span></h3>
-            {current.waiting.map((round) => <RoundCard key={round.href} round={round} />)}
-            {current.waiting.length === 0 && <p className={s.empty}>{current.done.length ? "No rounds to review" : "No rounds yet"}</p>}
+            {current.waiting.length > 0 && (
+              <>
+                <h3 className={s.sectionTitle}>To review <span>{current.waiting.length}</span></h3>
+                {current.waiting.map((round) => <RoundCard key={round.href} round={round} />)}
+              </>
+            )}
+            {current.roundCount === 0 && <p className={s.empty}>No rounds yet</p>}
             {current.done.length > 0 && (
               <>
-                <h3 className={`${s.sectionTitle} ${s.done}`}>Done <span>{current.done.length}</span></h3>
+                <h3 className={`${s.sectionTitle} ${s.done}`}>Done <span>{current.doneCount}</span></h3>
                 {current.done.map((round) => (
                   <a key={round.href} href={round.href} className={s.doneRound}>
-                    <span className={s.details}><strong>{round.title}</strong><small>{round.byline}</small></span>
+                    <span className={s.details}>
+                      <span className={s.roundHeading}>
+                        <strong>{round.title}</strong>
+                        {round.pr && <span className={s.roundPr}>{round.pr}</span>}
+                      </span>
+                      <small>{round.byline}</small>
+                      {round.branch && <RoundBranch name={round.branch} />}
+                    </span>
                     <SentTime at={new Date(round.created).toISOString()} />
-                    <ChevronRight aria-hidden="true" />
+                    <ChevronRight className={s.chevron} aria-hidden="true" />
                   </a>
                 ))}
               </>

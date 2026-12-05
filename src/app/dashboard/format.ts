@@ -47,20 +47,20 @@ export const sessionTitle = (group: Round[]) =>
 export const pullRequests = (group: Round[]) =>
   [...new Map(group.filter((r) => r.ref !== "none").map((r) => [r.ref, r])).values()].reverse();
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-const sidebarRound = (round: Round) => {
+const sidebarRound = (round: Round, count = 1) => {
   const kind = sessionKind(round.session);
   const label = sessionLabel(round);
   const title = kind === "pr" ? round.pr_title || `Pull request ${label}` : label;
-  const context = {
-    pr: round.pr_title ? `PR ${label}` : "",
-    branch: "Branch",
-    ticket: "Linear ticket",
-    none: "",
-  }[kind];
+  const details = count > 1 ? [plural(count, "round")] : [`Round ${round.number}`, round.reviewer?.split(/[ @]/)[0]];
+  const pr = kind === "pr"
+    ? round.pr_title ? `PR ${label}` : null
+    : round.ref !== "none" ? `PR #${round.ref}` : null;
   return {
     href: exactRoundPath(round),
     title,
-    byline: [context, `Round ${round.number}`, round.reviewer?.split(/[ @]/)[0]].filter(Boolean).join(" · "),
+    byline: details.filter(Boolean).join(" · "),
+    pr,
+    branch: kind === "branch" ? null : round.branch,
     created: round.created,
     openCount: round.openCount,
     openPriorities: round.openPriorities,
@@ -88,7 +88,17 @@ export const overview = (projects: ListedProject[], rounds: Round[]) => {
   return Array.from(byProject, ([id, own]) => {
     const project = withIcons.get(id);
     const shared = project?.iconSource && (sourceCounts.get(project.iconSource) ?? 0) > 1;
-    const waiting = own.filter((round) => !round.handed).map(sidebarRound);
+    const waiting: ReturnType<typeof sidebarRound>[] = [];
+    const done = new Map<string, { latest: Round; count: number }>();
+    for (const round of own) {
+      if (!round.handed) {
+        waiting.push(sidebarRound(round));
+        continue;
+      }
+      const group = done.get(round.session);
+      if (group) group.count++;
+      else done.set(round.session, { latest: round, count: 1 });
+    }
     return {
       id,
       iconUrl: project && !shared ? `/dashboard/icon?project=${encodeURIComponent(id)}` : null,
@@ -96,7 +106,8 @@ export const overview = (projects: ListedProject[], rounds: Round[]) => {
       openCount: waiting.reduce((n, round) => n + round.openCount, 0),
       highCount: waiting.reduce((n, round) => n + round.openPriorities.high, 0),
       waiting,
-      done: own.filter((round) => round.handed).map(sidebarRound),
+      doneCount: own.length - waiting.length,
+      done: Array.from(done.values(), ({ latest, count }) => sidebarRound(latest, count)),
     };
   });
 };

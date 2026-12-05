@@ -151,22 +151,25 @@ it("groups rounds to review and done rounds on the projects home", () => {
   const round = (id: string, project: string, session: string, handed: boolean, count: number) =>
     ({ id, number: 1, project, session, handed, count, ref: "none", openCount: count,
       openPriorities: { high: count > 0 ? 1 : 0, medium: 0, low: 0 } }) as Round;
-  // GROW-1's latest round is done, and its older round still needs review.
+  // A newer open round in GROW-1 must not become the link for its completed rounds.
   const rounds = [
-    round("a", "acme/www", "GROW-1", true, 2),
-    round("b", "acme/www", "GROW-2", false, 3),
     round("c", "acme/www", "GROW-1", false, 1),
+    { ...round("a", "acme/www", "GROW-1", true, 2), ref: "45", branch: "work/grow-1" },
+    round("b", "acme/www", "GROW-2", false, 3),
     round("d", "acme/app", "12", true, 4),
-    round("e", "acme/www", "12", true, 0),
+    { ...round("e", "acme/www", "12", true, 0), ref: "12" },
+    { ...round("f", "acme/www", "GROW-1", true, 0), ref: "41", branch: "work/grow-1-old" },
   ];
   const projects = ["acme/app", "acme/www", "acme/empty"].map((id) => ({ id, hasIcon: false, iconSource: null }));
   const view = overview(projects, rounds);
 
   expect(view.map(({ id }) => id)).toEqual(["acme/www", "acme/app", "acme/empty"]);
   const [www, app, empty] = view;
-  expect(www).toMatchObject({ roundCount: 4, openCount: 4, highCount: 2 });
-  expect(www.waiting.map((round) => round.href)).toEqual(["/dashboard/acme/www/GROW-2?round=b", "/dashboard/acme/www/GROW-1?round=c"]);
+  expect(www).toMatchObject({ roundCount: 5, openCount: 4, highCount: 2, doneCount: 3 });
+  expect(www.waiting.map((round) => round.href)).toEqual(["/dashboard/acme/www/GROW-1?round=c", "/dashboard/acme/www/GROW-2?round=b"]);
   expect(www.done.map((round) => round.href)).toEqual(["/dashboard/acme/www/GROW-1?round=a", "/dashboard/acme/www/12?round=e"]);
+  expect(www.done[0]).toMatchObject({ byline: "2 rounds", pr: "PR #45", branch: "work/grow-1" });
+  expect(www.done[1]).toMatchObject({ title: "Pull request #12", byline: "Round 1", pr: null });
   expect(app.done.map((round) => round.href)).toEqual(["/dashboard/acme/app/12?round=d"]);
   expect(app).toMatchObject({ roundCount: 1, openCount: 0, highCount: 0 });
   expect(empty).toMatchObject({ roundCount: 0, openCount: 0, highCount: 0, waiting: [], done: [] });
