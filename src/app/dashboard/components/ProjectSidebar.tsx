@@ -21,7 +21,7 @@ const defaultHash = () => "";
 const stats = (project: Project) => {
   if (!project.roundCount) return "No rounds yet";
   const rounds = plural(project.roundCount, "round");
-  return project.waiting.length ? `${rounds} · ${project.openCount} open` : rounds;
+  return project.waiting.length ? <><span className={s.openCount}>{project.openCount} open</span> · {rounds}</> : rounds;
 };
 
 const ProjectIcon = ({ project, large }: { project: Project; large?: boolean }) => {
@@ -40,18 +40,15 @@ const ProjectIcon = ({ project, large }: { project: Project; large?: boolean }) 
   );
 };
 
-const RoundDetails = ({ round }: { round: Round }) => (
-  <span className={s.details}><strong>{round.title}</strong><small>{round.byline}</small></span>
-);
-
 const RoundCard = ({ round }: { round: Round }) => {
   const { high, medium, low } = round.openPriorities;
   return (
     <article className={s.round}>
-      <div className={s.roundHead}>
-        <a href={round.href} className={s.roundName}><RoundDetails round={round} /></a>
+      <h4 className={s.roundName}><a href={round.href}>{round.title}</a></h4>
+      <p className={s.roundMeta}>
+        <span>{round.byline}</span>
         <SentTime at={new Date(round.created).toISOString()} />
-      </div>
+      </p>
       {round.firstHigh && (
         <>
           <p className={s.quote}><q>{round.firstHigh}</q><span className={page.srOnly}> (high priority)</span></p>
@@ -119,15 +116,18 @@ export const ProjectSidebar = ({ projects }: { projects: Project[] }) => {
             <h3 className={s.sectionTitle}>To review <span>{current.waiting.length}</span></h3>
             {current.waiting.map((round) => <RoundCard key={round.href} round={round} />)}
             {current.waiting.length === 0 && <p className={s.empty}>{current.done.length ? "No rounds to review" : "No rounds yet"}</p>}
-            <h3 className={`${s.sectionTitle} ${s.done}`}>Done <span>{current.done.length}</span></h3>
-            {current.done.map((round) => (
-              <a key={round.href} href={round.href} className={s.doneRound}>
-                <RoundDetails round={round} />
-                <SentTime at={new Date(round.created).toISOString()} />
-                <ChevronRight aria-hidden="true" />
-              </a>
-            ))}
-            {current.done.length === 0 && <p className={s.empty}>Rounds land here once you mark them done.</p>}
+            {current.done.length > 0 && (
+              <>
+                <h3 className={`${s.sectionTitle} ${s.done}`}>Done <span>{current.done.length}</span></h3>
+                {current.done.map((round) => (
+                  <a key={round.href} href={round.href} className={s.doneRound}>
+                    <span className={s.details}><strong>{round.title}</strong><small>{round.byline}</small></span>
+                    <SentTime at={new Date(round.created).toISOString()} />
+                    <ChevronRight aria-hidden="true" />
+                  </a>
+                ))}
+              </>
+            )}
           </section>
         </div>
       )}

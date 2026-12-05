@@ -48,11 +48,19 @@ export const pullRequests = (group: Round[]) =>
   [...new Map(group.filter((r) => r.ref !== "none").map((r) => [r.ref, r])).values()].reverse();
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const sidebarRound = (round: Round) => {
-  const kind = { pr: "Pull request", branch: "Branch", ticket: "Linear ticket", none: "" }[sessionKind(round.session)];
+  const kind = sessionKind(round.session);
+  const label = sessionLabel(round);
+  const title = kind === "pr" ? round.pr_title || `Pull request ${label}` : label;
+  const context = {
+    pr: round.pr_title ? `PR ${label}` : "",
+    branch: "Branch",
+    ticket: "Linear ticket",
+    none: "",
+  }[kind];
   return {
     href: exactRoundPath(round),
-    title: sessionLabel(round),
-    byline: [kind, `Round ${round.number}`, round.reviewer?.split(/[ @]/)[0]].filter(Boolean).join(" · "),
+    title,
+    byline: [context, `Round ${round.number}`, round.reviewer?.split(/[ @]/)[0]].filter(Boolean).join(" · "),
     created: round.created,
     openCount: round.openCount,
     openPriorities: round.openPriorities,

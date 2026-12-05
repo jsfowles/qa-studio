@@ -253,6 +253,9 @@ const Dashboard = async ({ params, searchParams }: Props) => {
     ? group.find((r) => r.id === selected)
     : group.find((r) => String(r.number) === selected) ?? group[0];
   if (exact && !active) notFound();
+  const label = active ? sessionLabel(active) : "";
+  const isPullRequest = active && sessionKind(active.session) === "pr";
+  const title = isPullRequest ? sessionTitle(group) : label;
   const prs = pullRequests(group);
   const branch = group.find((r) => r.branch)?.branch;
   const ticket =
@@ -333,7 +336,10 @@ const Dashboard = async ({ params, searchParams }: Props) => {
         {active && comments ? (
           <>
             <div className={s.intro}>
-              <h1>{sessionKind(active.session) === "pr" ? sessionTitle(group) : sessionLabel(active)}</h1>
+              <h1>
+                <span>{shortName(active.project)}</span>
+                <span className={s.sessionName}>{isPullRequest && title === label ? `Pull request ${label}` : title}</span>
+              </h1>
               <RemoveItem
                 target={{ kind: "session", project: active.project, session: active.session }}
                 label={`the ${sessionLabel(active)} session`}

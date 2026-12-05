@@ -67,7 +67,7 @@ it("builds both dashboard screens for a signed-in reviewer", async () => {
   expect(review).toContain("Linear ticket · Round 1 · Sam");
   expect(review).toContain('aria-label="Project actions"');
   expect(review).toContain('aria-label="Account menu"');
-  expect(review).toContain("Rounds land here once you mark them done.");
+  expect(review).not.toContain("Done <span>0</span></h3>");
   expect(mocks.roundComments).not.toHaveBeenCalled();
   await expect(open([...project.split("/"), "GROW-130"])).resolves.toBeTruthy();
   expect(mocks.listRounds).toHaveBeenLastCalledWith(project, "GROW-130");
@@ -77,6 +77,12 @@ it("builds both dashboard screens for a signed-in reviewer", async () => {
   expect(home).toContain(">Done</span>");
   expect(home).toContain("Done <span>1</span></h3>");
   expect(home).not.toContain("<q>");
+  mocks.listRounds.mockResolvedValue([{ ...round, session: "15" }]);
+  const pullRequest = renderToStaticMarkup(await open([]));
+  expect(pullRequest).toContain(">Add comparison cards</a></h4>");
+  expect(pullRequest).toContain("PR #15 · Round 1 · Sam");
+  mocks.listRounds.mockResolvedValue([{ ...round, session: "15", pr_title: null }]);
+  expect(renderToStaticMarkup(await open([]))).toContain(">Pull request #15</a></h4>");
   mocks.listRounds.mockResolvedValue([]);
   expect(renderToStaticMarkup(await open([]))).toContain("No rounds yet");
 });

@@ -190,11 +190,13 @@
 .intro {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
+  align-items: start;
   gap: 16px;
   margin-bottom: 32px;
 
   h1 {
+    display: grid;
+    gap: 2px;
     margin: 0;
     font-size: 32px;
     line-height: 40px;
@@ -202,6 +204,12 @@
     letter-spacing: -0.025em;
     overflow-wrap: anywhere;
   }
+}
+.sessionName {
+  color: var(--qa-muted);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  letter-spacing: normal;
 }
 .tags {
   grid-column: 1 / -1;
